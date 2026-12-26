@@ -2,15 +2,15 @@
 
 Cartão de fidelidade digital para negócios locais portugueses, sem Apple Wallet nem Google Wallet, com contas reais e dados no Supabase.
 
-O negócio cria a conta e o cartão de selos, o cliente cria a conta, adere ao cartão do negócio, mostra o QR em cada visita e soma selos até ao prémio. Ao completar o cartão, soma um prémio pronto e os selos voltam a zero. O negócio resgata o prémio na caixa.
+O negócio cria a conta, o cartão de selos e o seu próprio código de negócio, o cliente cria a conta, adere ao cartão pelo código ou pela lista de negócios, mostra o QR em cada visita e soma selos até ao prémio. Ao completar o cartão, soma um prémio pronto e os selos voltam a zero. O negócio resgata o prémio na caixa.
 
 Publicado em https://selo-digital-beta.vercel.app
 
 ## Como funciona
 
-- **Registo com papel:** no registo escolhe-se cliente ou negócio. Cliente cria perfil com nome e código legível único, negócio cria o cartão com nome, categoria, selos necessários e prémio.
-- **Cliente:** vê os negócios públicos, adere a um cartão, vê os seus selos e prémios prontos, mostra o QR com o seu código.
-- **Negócio:** edita o cartão, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
+- **Registo com papel:** no registo escolhe-se cliente ou negócio. Cliente cria perfil com nome e código legível único até 16 caracteres. Negócio cria o cartão com nome, categoria, selos necessários, prémio e código do negócio próprio, único, com 6 a 24 letras, números ou hífenes.
+- **Cliente:** adere escrevendo o código do negócio ou escolhendo na lista de negócios públicos, vê os seus selos e prémios prontos, mostra o QR com o seu código.
+- **Negócio:** vê e partilha o seu código no painel, edita o cartão e o código, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
 - **Landing:** ambiente escuro com laranja, hero centrado, palco oval com telemóvel e cartões de demonstração tocáveis, benefícios numerados, secção de vídeo com cinco passos e player preparado, três passos, oito recursos, cartões para cliente e negócio, segurança e chamada final. Textos e marca próprios do Selo Digital.
 - **Demonstração:** os cartões no telemóvel da landing são fictícios e estão identificados como demonstração. Não há modo local com dados reais.
 - **Vídeo explicativo:** o player está preparado com poster próprio e estado honesto de vídeo em breve. Quando o vídeo existir e for aprovado, basta definir `VIDEO_URL` em `src/Landing.tsx`.
@@ -19,7 +19,7 @@ Publicado em https://selo-digital-beta.vercel.app
 
 - **Frontend:** React, TypeScript e Vite, PWA instalável com manifesto, service worker e ícones próprios gerados no build a partir de fonte de texto em `scripts/pwa-icons.mjs`. O service worker guarda só a casca da app, nunca dados de contas.
 - **Backend:** Supabase, projeto Selo Digital App, região eu-west-1 (Irlanda), plano Free. Autenticação por email e palavra-passe. O cliente usa a publishable key pública no código, segura com RLS ativo. A secret key nunca entra no frontend nem no repositório.
-- **Tabelas:** `businesses`, `customers`, `cards` e `stamp_events`, todas com Row Level Security.
+- **Tabelas:** `businesses` com `promo_code` único para o código de cada negócio, `customers`, `cards` e `stamp_events`, todas com Row Level Security. Funções auxiliares `security definer` nas policies evitam recursão entre clientes e cartões.
 - **Regras RLS:** negócios com leitura pública e escrita só do dono. Cliente só vê e altera o seu perfil e lê os seus cartões. Negócio só vê clientes que aderiram ao seu cartão, soma selos e resgata nos seus cartões. Cliente adere criando cartão a zero, não consegue somar selos a si próprio. Cada soma e resgate fica registado em `stamp_events`.
 - **Perfil após confirmação:** os dados do registo viajam nos metadados da conta, por isso o perfil de cliente ou negócio é criado na primeira entrada, mesmo quando a confirmação por email adia a sessão.
 

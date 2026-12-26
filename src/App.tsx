@@ -8,13 +8,13 @@ import {
   CardWithBusiness,
   CardWithCustomer,
 } from './supabase';
-import { gerarCodigo, somarSelo, traduzirErro } from './logica';
+import { gerarCodigo, normalizarCodigoNegocio, somarSelo, traduzirErro, validarCodigoNegocio } from './logica';
 import Landing from './Landing';
 
 type Vista = 'inicio' | 'conta' | 'painel';
 type Papel = 'cliente' | 'negocio';
 
-const CATEGORIAS = ['Café de bairro', 'Barbearia', 'Restaurante', 'Padaria', 'Loja local', 'Outro negócio local'];
+const CATEGORIAS = ['Café de bairro', 'Barbearia', 'Restaurante', 'Hamburgueria', 'Padaria', 'Loja local', 'Outro negócio local'];
 
 interface Mensagem { texto: string; tipo: 'ok' | 'erro' | 'info' }
 
@@ -63,11 +63,13 @@ export default function App() {
   const [categoria, setCategoria] = useState(CATEGORIAS[0]);
   const [selosNecessarios, setSelosNecessarios] = useState(8);
   const [premio, setPremio] = useState('Um café grátis');
+  const [codigoNegocio, setCodigoNegocio] = useState('');
+  const [codigoAdesao, setCodigoAdesao] = useState('');
   const [email, setEmail] = useState('');
   const [palavraPasse, setPalavraPasse] = useState('');
 
   // Edicao do negocio e registo de visita
-  const [edicao, setEdicao] = useState({ name: '', category: CATEGORIAS[0], stamps_needed: 8, reward: '' });
+  const [edicao, setEdicao] = useState({ name: '', category: CATEGORIAS[0], stamps_needed: 8, reward: '', promo_code: '' });
   const [codigoVisita, setCodigoVisita] = useState('');
 
   const dizer = useCallback((texto: string, tipo: Mensagem['tipo']) => setMensagem({ texto, tipo }), []);
@@ -113,14 +115,19 @@ export default function App() {
 
     const meta = user.user_metadata || {};
     if (meta.papel === 'negocio') {
+      const codigoMeta = normalizarCodigoNegocio(String(meta.codigoNegocio || ''));
       const { data, error } = await supabase.from('businesses').insert({
         owner_id: user.id,
         name: String(meta.nome || 'O meu negócio').slice(0, 80),
         category: String(meta.categoria || CATEGORIAS[0]),
         stamps_needed: Math.min(30, Math.max(2, Number(meta.selos) || 8)),
         reward: String(meta.premio || 'Uma recompensa').slice(0, 80),
+        promo_code: validarCodigoNegocio(codigoMeta) ? null : codigoMeta,
       }).select().single();
-      if (error) throw error;
+      if (error) {
+        if (error.code === '23505') throw new Error('Esse código de negócio já está a ser usado. Escolhe outro código.');
+        throw error;
+      }
       return { cli: null, neg: data as Business };
     }
     if (meta.papel === 'cliente') {
@@ -153,7 +160,7 @@ export default function App() {
       const { cli, neg } = await garantirPerfil(user);
       setCliente(cli);
       setNegocio(neg);
-      if (neg) setEdicao({ name: neg.name, category: neg.category, stamps_needed: neg.stamps_needed, reward: neg.reward });
+      if (neg) setEdicao({ name: neg.name, category: neg.category, stamps_needed: neg.stamps_needed, reward: neg.reward, promo_code: neg.promo_code || '' });
       await carregarPainel(cli, neg);
     } catch (e) {
       dizer(e instanceof Error ? e.message : 'Não foi possível carregar a tua conta.', 'erro');
@@ -180,7 +187,20 @@ export default function App() {
     if (nome.trim().length < 2) return dizer(papel === 'cliente' ? 'Escreve o teu nome.' : 'Escreve o nome do negócio.', 'erro');
     if (!email.includes('@')) return dizer('Escreve um email válido.', 'erro');
     if (palavraPasse.length < 6) return dizer('A palavra-passe precisa de pelo menos 6 caracteres.', 'erro');
-    setOcupado(true);
+    const codigoNormalizado = normalizarCodigoNegocio(codigoNegocio);
+    if (papel === 'negocio') {
+      const erroCodigo = validarCodigoNegocio(codigoNormalizado);
+      if (erroCodigo) return dizer(erroCodigo, 'erro');
+      setOcupado(true);
+      const { data: codigoExistente } = await supabase.from('businesses')
+        .select('id').eq('promo_code', codigoNormalizado).maybeSingle();
+      if (codigoExistente) {
+        setOcupado(false);
+        return dizer('Esse código de negócio já está a ser usado. Escolhe outro código.', 'erro');
+      }
+    } else {
+      setOcupado(true);
+    }
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password: palavraPasse,
@@ -192,6 +212,7 @@ export default function App() {
           categoria,
           selos: selosNecessarios,
           premio: premio.trim(),
+          codigoNegocio: papel === 'negocio' ? codigoNormalizado : '',
         },
       },
     });
@@ -235,18 +256,42 @@ export default function App() {
     await carregarPainel(cliente, null);
   };
 
+  const aderirPorCodigo = async () => {
+    if (!cliente) return;
+    const codigo = normalizarCodigoNegocio(codigoAdesao);
+    const erroCodigo = validarCodigoNegocio(codigo);
+    if (erroCodigo) return dizer('Escreve o código completo do negócio.', 'erro');
+    setOcupado(true);
+    const { data, error } = await supabase.from('businesses')
+      .select('*').eq('promo_code', codigo).maybeSingle();
+    setOcupado(false);
+    if (error || !data) return dizer('Não encontrámos um negócio com esse código. Confirma o código e tenta outra vez.', 'erro');
+    const neg = data as Business;
+    if (idsComCartao.has(neg.id)) return dizer(`Já tens cartão no ${neg.name}.`, 'info');
+    setCodigoAdesao('');
+    await aderir(neg);
+  };
+
   const guardarNegocio = async () => {
     if (!negocio) return;
     if (edicao.name.trim().length < 2) return dizer('Escreve o nome do negócio.', 'erro');
+    const codigoNormalizado = normalizarCodigoNegocio(edicao.promo_code);
+    const erroCodigo = validarCodigoNegocio(codigoNormalizado);
+    if (erroCodigo) return dizer(erroCodigo, 'erro');
     setOcupado(true);
     const { data, error } = await supabase.from('businesses').update({
       name: edicao.name.trim(),
       category: edicao.category,
       stamps_needed: Math.min(30, Math.max(2, edicao.stamps_needed || 8)),
       reward: edicao.reward.trim() || 'Uma recompensa',
+      promo_code: codigoNormalizado,
     }).eq('id', negocio.id).select().single();
     setOcupado(false);
-    if (error) return dizer('Não foi possível guardar. Tenta outra vez.', 'erro');
+    if (error) {
+      return dizer(error.code === '23505'
+        ? 'Esse código de negócio já está a ser usado. Escolhe outro código.'
+        : 'Não foi possível guardar. Tenta outra vez.', 'erro');
+    }
     setNegocio(data as Business);
     dizer('Cartão do negócio guardado.', 'ok');
   };
@@ -389,6 +434,14 @@ export default function App() {
                     <label className="campo"><span>Prémio</span>
                       <input value={premio} onChange={(e) => setPremio(e.target.value)} placeholder="Exemplo: Um café grátis" />
                     </label>
+                    <label className="campo"><span>Código do negócio</span>
+                      <input value={codigoNegocio}
+                        onChange={(e) => setCodigoNegocio(normalizarCodigoNegocio(e.target.value))}
+                        placeholder="Exemplo: CAFEPRACA-PROMO" autoCapitalize="characters" maxLength={24} />
+                      <small style={{ color: 'var(--suave)', lineHeight: 1.45 }}>
+                        Código único que os clientes escrevem para aderir. Usa 6 a 24 letras, números ou hífenes.
+                      </small>
+                    </label>
                   </>
                 )}
               </>
@@ -444,6 +497,18 @@ export default function App() {
                 </div>
               ))}
               <div className="painel">
+                <h3>Aderir com código do negócio</h3>
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  Se o negócio te deu um código, escreve-o aqui e o cartão fica ativo.
+                </p>
+                <label className="campo"><span>Código do negócio</span>
+                  <input value={codigoAdesao}
+                    onChange={(e) => setCodigoAdesao(normalizarCodigoNegocio(e.target.value))}
+                    placeholder="Exemplo: CAFEPRACA-PROMO" autoCapitalize="characters" maxLength={24} />
+                </label>
+                <button className="botao" disabled={ocupado} onClick={aderirPorCodigo}>Aderir com código</button>
+              </div>
+              <div className="painel">
                 <h3>Negócios com cartão de selos</h3>
                 {negocios.length === 0 && (
                   <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
@@ -498,6 +563,23 @@ export default function App() {
               <label className="campo"><span>Prémio</span>
                 <input value={edicao.reward} onChange={(e) => setEdicao({ ...edicao, reward: e.target.value })} />
               </label>
+              <label className="campo"><span>Código do negócio</span>
+                <input value={edicao.promo_code}
+                  onChange={(e) => setEdicao({ ...edicao, promo_code: normalizarCodigoNegocio(e.target.value) })}
+                  placeholder="Exemplo: CAFEPRACA-PROMO" autoCapitalize="characters" maxLength={24} />
+                <small style={{ color: 'var(--suave)', lineHeight: 1.45 }}>
+                  Código único que os clientes escrevem para aderir. Usa 6 a 24 letras, números ou hífenes.
+                </small>
+              </label>
+              {negocio.promo_code ? (
+                <p style={{ lineHeight: 1.55 }}>
+                  Código para partilhar com os clientes: <strong className="codigo">{negocio.promo_code}</strong>
+                </p>
+              ) : (
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  Ainda não tens código do negócio. Escreve um acima e guarda o cartão para o partilhares.
+                </p>
+              )}
               <button className="botao" disabled={ocupado} onClick={guardarNegocio}>Guardar cartão</button>
             </div>
             <div className="painel">

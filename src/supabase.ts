@@ -15,6 +15,7 @@ export interface Business {
   category: string;
   stamps_needed: number;
   reward: string;
+  promo_code: string | null;
   created_at: string;
 }
 
