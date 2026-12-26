@@ -9,6 +9,7 @@ import {
   CardWithCustomer,
 } from './supabase';
 import { gerarCodigo, somarSelo, traduzirErro } from './logica';
+import Landing from './Landing';
 
 type Vista = 'inicio' | 'conta' | 'painel';
 type Papel = 'cliente' | 'negocio';
@@ -39,11 +40,6 @@ function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: nu
     </div>
   );
 }
-
-const NEGOCIO_DEMO: Business = {
-  id: 'demo', owner_id: 'demo', name: 'Café da Praça', category: 'Café de bairro',
-  stamps_needed: 8, reward: 'Um café grátis', created_at: '',
-};
 
 export default function App() {
   const [vista, setVista] = useState<Vista>('inicio');
@@ -206,7 +202,7 @@ export default function App() {
       setVista('painel');
     } else {
       setModoConta('entrar');
-      dizer('Conta criada. Se a confirmação por email estiver ativa, abre o email que te enviamos para confirmar e depois entra aqui com a tua palavra-passe.', 'info');
+      dizer('Conta criada. Entra aqui com o teu email e a tua palavra-passe.', 'info');
     }
   };
 
@@ -323,19 +319,22 @@ export default function App() {
   return (
     <div className="pagina">
       <header className="topo">
-        <div className="marca">
-          <img src="/icon-192.png" alt="" />
-          <div>Selo Digital<small>Fidelidade digital, sem Wallet</small></div>
-        </div>
-        <div className="acoes" style={{ marginTop: 0 }}>
+        <button className="marca" onClick={() => setVista('inicio')} aria-label="Selo Digital, ir para o início">
+          <span>Selo<span className="marca-laranja">Digital</span></span>
+        </button>
+        <div className="topo-direita">
+          <button className="botao-tema" type="button" aria-label="Tema escuro ativo" title="Tema escuro">☀</button>
+          <span className="topo-pt">PT</span>
           {instalar && (
-            <button className="botao secundario pequeno" onClick={() => {
+            <button className="botao-painel secundario" onClick={() => {
               const evento = instalar as unknown as { prompt: () => void };
               evento.prompt();
               setInstalar(null);
             }}>Instalar a app</button>
           )}
-          {utilizador && <button className="botao secundario pequeno" onClick={sair}>Terminar sessão</button>}
+          {utilizador
+            ? <button className="botao-painel secundario" onClick={sair}>Terminar sessão</button>
+            : <button className="botao-painel" onClick={() => { setModoConta('entrar'); setVista('conta'); }}>Abrir painel</button>}
         </div>
       </header>
 
@@ -343,71 +342,28 @@ export default function App() {
       {aCarregar && <div className="aviso info">A carregar a tua conta…</div>}
 
       {vista === 'inicio' && (
-        <>
-          <section className="heroi">
-            <div>
-              <span className="etiqueta">Para cafés, barbearias e restaurantes</span>
-              <h1>O cartão de selos que vive no <span className="destaque">telemóvel</span> do cliente.</h1>
-              <p className="subtitulo">
-                Sem papel perdido, sem Apple Wallet, sem app da loja. O cliente cria a conta,
-                adere ao cartão do negócio, mostra o QR em cada visita e vê os selos a crescer
-                até ao prémio.
-              </p>
-              <div className="acoes">
-                <button className="botao" onClick={() => { setPapel('cliente'); irParaPainel(); }}>
-                  {utilizador ? rotuloPainel : 'Criar a minha conta'}
-                </button>
-                {!utilizador && (
-                  <button className="botao secundario" onClick={() => { setPapel('negocio'); setVista('conta'); }}>
-                    Sou o negócio
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="telemovel" aria-label="Demonstração do cartão no telemóvel">
-              <div className="ecra">
-                <p className="saudacao">Demonstração, dados fictícios</p>
-                <p className="nome-cliente">Maria Sousa</p>
-                <CartaoSelos negocio={NEGOCIO_DEMO} selos={5} premios={0} />
-                <div className="qr-caixa">
-                  <strong>Mostra este QR na caixa</strong>
-                  <p className="codigo">SELOS-MARIA-4821</p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="seccao">
-            <h2>Como funciona</h2>
-            <div className="passos">
-              <article className="passo">
-                <div className="numero">1</div>
-                <h3>O negócio cria o cartão</h3>
-                <p>Nome, número de selos e prémio. Por exemplo, oito cafés valem um café grátis.</p>
-              </article>
-              <article className="passo">
-                <div className="numero">2</div>
-                <h3>O cliente cria a conta</h3>
-                <p>Email e palavra-passe. Adere ao cartão do negócio e recebe o seu QR pessoal.</p>
-              </article>
-              <article className="passo">
-                <div className="numero">3</div>
-                <h3>Cada visita soma um selo</h3>
-                <p>Na caixa, o negócio regista o código. Cartão completo, prémio pronto, cartão a zero.</p>
-              </article>
-            </div>
-          </section>
-        </>
+        <Landing
+          utilizador={Boolean(utilizador)}
+          rotuloPainel={rotuloPainel}
+          onComecar={(papelEscolhido) => {
+            if (utilizador) { setVista('painel'); return; }
+            setPapel(papelEscolhido);
+            setModoConta('criar');
+            setVista('conta');
+          }}
+          onEntrar={() => { setModoConta('entrar'); setVista('conta'); }}
+        />
       )}
 
       {vista === 'conta' && !utilizador && (
         <section className="seccao">
-          <h2>{modoConta === 'criar' ? 'Criar conta' : 'Entrar'}</h2>
-          <div className="painel estreito">
-            <div className="seletor" role="tablist" aria-label="Entrar ou criar conta">
-              <button className={modoConta === 'criar' ? 'ativo' : ''} onClick={() => setModoConta('criar')}>Criar conta</button>
-              <button className={modoConta === 'entrar' ? 'ativo' : ''} onClick={() => setModoConta('entrar')}>Entrar</button>
-            </div>
+          <div className="conta-cartao">
+            <h2>{modoConta === 'criar' ? 'Criar conta no Selo Digital' : 'Entrar no Selo Digital'}</h2>
+            <p className="conta-sub">
+              {modoConta === 'criar'
+                ? 'Cria a conta em segundos e começa a selar visitas ou a juntar selos.'
+                : 'Acede ao teu cartão de selos ou ao painel do teu negócio.'}
+            </p>
 
             {modoConta === 'criar' && (
               <>
@@ -448,15 +404,17 @@ export default function App() {
                 autoComplete={modoConta === 'criar' ? 'new-password' : 'current-password'} />
             </label>
 
-            <button className="botao" disabled={ocupado} onClick={modoConta === 'criar' ? criarConta : entrar}>
+            <button className={modoConta === 'criar' ? 'botao laranja' : 'botao'} disabled={ocupado} onClick={modoConta === 'criar' ? criarConta : entrar}>
               {ocupado ? 'Um momento…' : modoConta === 'criar' ? 'Criar conta' : 'Entrar'}
             </button>
-            {modoConta === 'criar' && (
-              <div className="aviso info">
-                Se a confirmação por email estiver ativa, recebes um email para confirmar a conta
-                antes de entrares pela primeira vez. Vê também a pasta de spam.
-              </div>
-            )}
+
+            <p className="conta-alternar">
+              {modoConta === 'entrar' ? (
+                <>Ainda não tens conta? <button onClick={() => setModoConta('criar')}>Criar conta</button></>
+              ) : (
+                <>Já tens conta? <button onClick={() => setModoConta('entrar')}>Entrar</button></>
+              )}
+            </p>
           </div>
         </section>
       )}
@@ -600,12 +558,25 @@ export default function App() {
       )}
 
       <footer className="rodape">
-        <p>
+        <div className="marca"><span>Selo<span className="marca-laranja">Digital</span></span></div>
+        <p className="rodape-frase">Fidelidade digital para negócios locais que valorizam os seus clientes.</p>
+        <div className="rodape-links">
+          <button onClick={() => setVista('inicio')}>Início</button>
+          {!utilizador && <button onClick={() => { setModoConta('entrar'); setVista('conta'); }}>Entrar</button>}
+          {!utilizador && <button onClick={() => { setModoConta('criar'); setVista('conta'); }}>Criar conta</button>}
+          {utilizador && <button onClick={() => setVista('painel')}>{rotuloPainel}</button>}
+        </div>
+        <p className="rodape-nota">
           <strong>Contas reais:</strong> os dados vivem no Supabase, na Europa, com regras de
           segurança por utilizador. O cliente só vê os seus cartões, o negócio só vê os seus
           clientes. Nesta fase o QR guarda o código legível do cliente, a assinatura rotativa
           contra fraude entra numa fase seguinte.
         </p>
+        <div className="rodape-gigante" aria-hidden="true">SELO DIGITAL</div>
+        <div className="rodape-final">
+          <span>Selo Digital, cartão de fidelidade digital sem Wallet.</span>
+          <span>Feito em Portugal, para negócios locais.</span>
+        </div>
       </footer>
 
       <nav className="navegacao" aria-label="Navegação principal">

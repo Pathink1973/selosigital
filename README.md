@@ -11,7 +11,9 @@ Publicado em https://selo-digital-beta.vercel.app
 - **Registo com papel:** no registo escolhe-se cliente ou negócio. Cliente cria perfil com nome e código legível único, negócio cria o cartão com nome, categoria, selos necessários e prémio.
 - **Cliente:** vê os negócios públicos, adere a um cartão, vê os seus selos e prémios prontos, mostra o QR com o seu código.
 - **Negócio:** edita o cartão, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
-- **Demonstração:** o telemóvel na página inicial é só demonstração com dados fictícios, identificado como tal. Não há modo local com dados reais.
+- **Landing:** ambiente escuro com laranja, hero centrado, palco oval com telemóvel e cartões de demonstração tocáveis, benefícios numerados, secção de vídeo com cinco passos e player preparado, três passos, oito recursos, cartões para cliente e negócio, segurança e chamada final. Textos e marca próprios do Selo Digital.
+- **Demonstração:** os cartões no telemóvel da landing são fictícios e estão identificados como demonstração. Não há modo local com dados reais.
+- **Vídeo explicativo:** o player está preparado com poster próprio e estado honesto de vídeo em breve. Quando o vídeo existir e for aprovado, basta definir `VIDEO_URL` em `src/Landing.tsx`.
 
 ## Arquitetura real
 
@@ -23,7 +25,7 @@ Publicado em https://selo-digital-beta.vercel.app
 
 ## Limites conhecidos
 
-- **Confirmação por email ativa:** confirmada em teste a 2026-12-26, o registo não inicia sessão e o login antes de confirmar devolve erro. A interface avisa o utilizador. Para entrada imediata, desligar Confirm email em Authentication, Providers, Email, no painel Supabase, decisão do dono do projeto.
+- **Confirmação por email desligada:** por decisão do dono a 2026-12-26, o registo entra de imediato, sem confirmar email. O perfil continua a ser criado a partir dos metadados do registo.
 - **QR ainda é código legível:** o QR guarda o código fixo do cliente. Assinatura rotativa com validade curta contra fraude fica para fase seguinte, tal como leitura de QR pela câmara.
 - **Cliente precisa de aderir primeiro:** pelas regras RLS, o negócio só encontra o cliente pelo código depois de ele aderir ao cartão na app. A interface explica isto quando o código não é encontrado.
 - **Sem limites anti-abuso ainda:** intervalo mínimo entre selos, teto diário e papéis de funcionário ficam para fase seguinte.
