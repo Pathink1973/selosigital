@@ -1,4 +1,4 @@
-const CACHE = 'selo-digital-v3';
+const CACHE = 'selo-digital-v4';
 const CASCA = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon-32.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

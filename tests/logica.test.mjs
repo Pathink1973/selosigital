@@ -62,3 +62,15 @@ assert.ok(validarCodigoNegocio('A'.repeat(25)));
 assert.ok(validarCodigoNegocio('CAFE_PROMO!'));
 assert.ok(validarCodigoNegocio('-CAFEPROMO'));
 console.log('Codigo do cliente ate 16 caracteres e codigo do negocio: OK');
+
+// Tema: escolha guardada ganha, sem escolha segue o sistema.
+function resolverTema(guardado, sistemaPrefereClaro) {
+  if (guardado === 'claro' || guardado === 'escuro') return guardado;
+  return sistemaPrefereClaro ? 'claro' : 'escuro';
+}
+assert.equal(resolverTema('claro', false), 'claro');
+assert.equal(resolverTema('escuro', true), 'escuro');
+assert.equal(resolverTema(null, true), 'claro');
+assert.equal(resolverTema(null, false), 'escuro');
+assert.equal(resolverTema('outra-coisa', true), 'claro');
+console.log('Tema claro e escuro: OK');

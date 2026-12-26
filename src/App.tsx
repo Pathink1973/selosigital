@@ -8,7 +8,7 @@ import {
   CardWithBusiness,
   CardWithCustomer,
 } from './supabase';
-import { gerarCodigo, normalizarCodigoNegocio, somarSelo, traduzirErro, validarCodigoNegocio } from './logica';
+import { gerarCodigo, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, type Tema } from './logica';
 import Landing from './Landing';
 
 type Vista = 'inicio' | 'conta' | 'painel';
@@ -42,6 +42,15 @@ function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: nu
 }
 
 export default function App() {
+  // O script inicial do index.html ja resolveu o tema antes da pintura.
+  const [tema, setTema] = useState<Tema>(() => {
+    const inicial = document.documentElement.dataset.tema;
+    if (inicial === 'claro' || inicial === 'escuro') return inicial;
+    return resolverTema(
+      window.localStorage.getItem('selo-digital-tema'),
+      window.matchMedia('(prefers-color-scheme: light)').matches,
+    );
+  });
   const [vista, setVista] = useState<Vista>('inicio');
   const [mensagem, setMensagem] = useState<Mensagem | null>(null);
   const [instalar, setInstalar] = useState<Event | null>(null);
@@ -73,6 +82,36 @@ export default function App() {
   const [codigoVisita, setCodigoVisita] = useState('');
 
   const dizer = useCallback((texto: string, tipo: Mensagem['tipo']) => setMensagem({ texto, tipo }), []);
+
+  // Aplica o tema a pagina inteira e a barra do navegador.
+  useEffect(() => {
+    document.documentElement.dataset.tema = tema;
+    document.documentElement.style.background = tema === 'claro' ? '#fff8f0' : '#0a0a0b';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', tema === 'claro' ? '#fff8f0' : '#0a0a0b');
+  }, [tema]);
+
+  // Sem escolha guardada, acompanha mudancas do tema do sistema.
+  useEffect(() => {
+    const consulta = window.matchMedia('(prefers-color-scheme: light)');
+    const ouvinte = (e: MediaQueryListEvent) => {
+      if (!window.localStorage.getItem('selo-digital-tema')) {
+        setTema(e.matches ? 'claro' : 'escuro');
+      }
+    };
+    consulta.addEventListener('change', ouvinte);
+    return () => consulta.removeEventListener('change', ouvinte);
+  }, []);
+
+  const alternarTema = () => {
+    const seguinte: Tema = tema === 'escuro' ? 'claro' : 'escuro';
+    setTema(seguinte);
+    try {
+      window.localStorage.setItem('selo-digital-tema', seguinte);
+    } catch {
+      // Sem armazenamento disponivel, o tema vale so para esta visita.
+    }
+  };
 
   useEffect(() => {
     const ouvinte = (e: Event) => { e.preventDefault(); setInstalar(e); };
@@ -368,7 +407,16 @@ export default function App() {
           <span>Selo<span className="marca-laranja">Digital</span></span>
         </button>
         <div className="topo-direita">
-          <button className="botao-tema" type="button" aria-label="Tema escuro ativo" title="Tema escuro">☀</button>
+          <button
+            className="botao-tema"
+            type="button"
+            onClick={alternarTema}
+            aria-pressed={tema === 'claro'}
+            aria-label={tema === 'escuro' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+            title={tema === 'escuro' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+          >
+            <span aria-hidden="true">{tema === 'escuro' ? '☀' : '☾'}</span>
+          </button>
           <span className="topo-pt">PT</span>
           {instalar && (
             <button className="botao-painel secundario" onClick={() => {

@@ -1,5 +1,13 @@
 // Regras puras do cartao de selos, partilhadas pela interface e pelos testes.
 
+export type Tema = 'claro' | 'escuro';
+
+// Escolha guardada no aparelho ganha. Sem escolha, segue o sistema.
+export function resolverTema(guardado: string | null, sistemaPrefereClaro: boolean): Tema {
+  if (guardado === 'claro' || guardado === 'escuro') return guardado;
+  return sistemaPrefereClaro ? 'claro' : 'escuro';
+}
+
 export function gerarCodigo(nome: string): string {
   // Maximo 16 caracteres: SELOS (5) + hifen + base (ate 5) + hifen + 4 numeros.
   const base = nome

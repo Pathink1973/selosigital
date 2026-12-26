@@ -12,6 +12,7 @@ Publicado em https://selo-digital-beta.vercel.app
 - **Cliente:** adere escrevendo o código do negócio ou escolhendo na lista de negócios públicos, vê os seus selos e prémios prontos, mostra o QR com o seu código.
 - **Negócio:** vê e partilha o seu código no painel, edita o cartão e o código, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
 - **Landing:** ambiente escuro com laranja, hero centrado, palco oval com telemóvel e cartões de demonstração tocáveis, benefícios numerados, secção de vídeo com cinco passos e player preparado, três passos, oito recursos, cartões para cliente e negócio, segurança e chamada final. Textos e marca próprios do Selo Digital.
+- **Tema claro e escuro:** o botão circular do Sol no cabeçalho alterna entre tema escuro e tema claro em toda a app, landing, entrada, registo e painéis, com ícone Sol no escuro e Lua no claro. A preferência fica guardada no aparelho, na primeira visita segue o tema do sistema e um script inicial aplica o tema antes da primeira pintura para não piscar. O telemóvel de demonstração continua escuro por dentro nos dois temas.
 - **Demonstração:** os cartões no telemóvel da landing são fictícios e estão identificados como demonstração. Não há modo local com dados reais.
 - **Vídeo explicativo:** o player está preparado com poster próprio e estado honesto de vídeo em breve. Quando o vídeo existir e for aprovado, basta definir `VIDEO_URL` em `src/Landing.tsx`.
 
