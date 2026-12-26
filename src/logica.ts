@@ -1,58 +1,4 @@
-export interface Negocio {
-  nome: string;
-  selosNecessarios: number;
-  recompensa: string;
-  categoria: string;
-}
-
-export interface Cliente {
-  id: string;
-  nome: string;
-  contacto: string;
-  codigo: string;
-  selos: number;
-  recompensasProntas: number;
-  recompensasResgatadas: number;
-  historico: string[];
-}
-
-export interface Estado {
-  negocio: Negocio;
-  clientes: Cliente[];
-  clienteAtivoId: string | null;
-}
-
-export const estadoExemplo: Estado = {
-  negocio: {
-    nome: 'Café da Praça',
-    selosNecessarios: 8,
-    recompensa: 'Um café grátis',
-    categoria: 'Café de bairro',
-  },
-  clientes: [
-    {
-      id: 'exemplo-maria',
-      nome: 'Maria Sousa',
-      contacto: 'maria@exemplo.pt',
-      codigo: 'SELOS-MARIA-4821',
-      selos: 5,
-      recompensasProntas: 0,
-      recompensasResgatadas: 1,
-      historico: ['Visita registada no Café da Praça'],
-    },
-    {
-      id: 'exemplo-joao',
-      nome: 'João Pereira',
-      contacto: '912 000 000',
-      codigo: 'SELOS-JOAO-7315',
-      selos: 8,
-      recompensasProntas: 1,
-      recompensasResgatadas: 0,
-      historico: ['Cartão completo, recompensa pronta'],
-    },
-  ],
-  clienteAtivoId: null,
-};
+// Regras puras do cartao de selos, partilhadas pela interface e pelos testes.
 
 export function gerarCodigo(nome: string): string {
   const base = nome
@@ -65,48 +11,29 @@ export function gerarCodigo(nome: string): string {
   return `SELOS-${base}-${numero}`;
 }
 
-export function somarSelo(estado: Estado, codigo: string): { estado: Estado; mensagem: string; ok: boolean } {
-  const limpo = codigo.trim().toUpperCase();
-  const cliente = estado.clientes.find((c) => c.codigo.toUpperCase() === limpo);
-  if (!cliente) return { estado, ok: false, mensagem: 'Código não encontrado. Confirma o código do cliente.' };
-  if (cliente.recompensasProntas > 0) {
-    return { estado, ok: false, mensagem: `${cliente.nome} já tem uma recompensa pronta. Resgata primeiro e o cartão recomeça.` };
-  }
-  const novosSelos = cliente.selos + 1;
-  const completo = novosSelos >= estado.negocio.selosNecessarios;
-  const atualizado: Cliente = {
-    ...cliente,
-    selos: completo ? estado.negocio.selosNecessarios : novosSelos,
-    recompensasProntas: completo ? cliente.recompensasProntas + 1 : cliente.recompensasProntas,
-    historico: [
-      completo ? `Cartão completo no ${estado.negocio.nome}, recompensa pronta` : `Visita registada no ${estado.negocio.nome}`,
-      ...cliente.historico,
-    ].slice(0, 12),
-  };
-  return {
-    estado: { ...estado, clientes: estado.clientes.map((c) => (c.id === cliente.id ? atualizado : c)) },
-    ok: true,
-    mensagem: completo
-      ? `Cartão completo. ${cliente.nome} ganhou: ${estado.negocio.recompensa}.`
-      : `Selo registado para ${cliente.nome}. Faltam ${estado.negocio.selosNecessarios - novosSelos}.`,
-  };
+export interface EstadoSelos {
+  stamps: number;
+  rewards_ready: number;
+  completou: boolean;
 }
 
-export function resgatar(estado: Estado, clienteId: string): { estado: Estado; mensagem: string; ok: boolean } {
-  const cliente = estado.clientes.find((c) => c.id === clienteId);
-  if (!cliente || cliente.recompensasProntas < 1) {
-    return { estado, ok: false, mensagem: 'Ainda não há recompensa pronta para resgatar.' };
+// Soma um selo. Ao completar os selos necessarios, soma um premio pronto
+// e o cartao volta a zero selos.
+export function somarSelo(stamps: number, rewardsReady: number, stampsNeeded: number): EstadoSelos {
+  const novos = stamps + 1;
+  if (novos >= stampsNeeded) {
+    return { stamps: 0, rewards_ready: rewardsReady + 1, completou: true };
   }
-  const atualizado: Cliente = {
-    ...cliente,
-    selos: 0,
-    recompensasProntas: cliente.recompensasProntas - 1,
-    recompensasResgatadas: cliente.recompensasResgatadas + 1,
-    historico: [`Recompensa resgatada: ${estado.negocio.recompensa}. Cartão novo a começar.`, ...cliente.historico].slice(0, 12),
-  };
-  return {
-    estado: { ...estado, clientes: estado.clientes.map((c) => (c.id === cliente.id ? atualizado : c)) },
-    ok: true,
-    mensagem: `Recompensa entregue a ${cliente.nome}. O cartão recomeçou do zero.`,
-  };
+  return { stamps: novos, rewards_ready: rewardsReady, completou: false };
+}
+
+export function traduzirErro(mensagem: string): string {
+  const m = mensagem.toLowerCase();
+  if (m.includes('invalid login credentials')) return 'Email ou palavra-passe incorretos. Confirma e tenta outra vez.';
+  if (m.includes('email not confirmed')) return 'A conta ainda não foi confirmada. Abre o email de confirmação que te enviamos e depois entra.';
+  if (m.includes('already registered') || m.includes('already exists')) return 'Já existe uma conta com este email. Entra com a tua palavra-passe.';
+  if (m.includes('password should be at least')) return 'A palavra-passe é demasiado curta. Usa pelo menos 6 caracteres.';
+  if (m.includes('rate limit') || m.includes('too many')) return 'Demasiadas tentativas seguidas. Espera um minuto e tenta outra vez.';
+  if (m.includes('invalid email')) return 'Este email não parece válido. Confirma o endereço.';
+  return 'Algo correu mal. Tenta outra vez daqui a pouco.';
 }

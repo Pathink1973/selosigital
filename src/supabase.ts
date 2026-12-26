@@ -1,0 +1,44 @@
+import { createClient } from '@supabase/supabase-js';
+
+// Configuracao publica do projeto Supabase "Selo Digital App" (eu-west-1).
+// A publishable key e segura para o browser: o acesso aos dados e controlado
+// pelas regras RLS na base de dados. Nunca colocar aqui a secret key.
+const SUPABASE_URL = 'https://gzjigcxrrulftnkudooo.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wF9XO2Of8w2EDfbKRFcNuw_1V6D7xQV';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+export interface Business {
+  id: string;
+  owner_id: string;
+  name: string;
+  category: string;
+  stamps_needed: number;
+  reward: string;
+  created_at: string;
+}
+
+export interface Customer {
+  id: string;
+  user_id: string;
+  display_name: string;
+  code: string;
+  created_at: string;
+}
+
+export interface Card {
+  id: string;
+  business_id: string;
+  customer_id: string;
+  stamps: number;
+  rewards_ready: number;
+  updated_at: string;
+}
+
+export interface CardWithBusiness extends Card {
+  businesses: Business | null;
+}
+
+export interface CardWithCustomer extends Card {
+  customers: { display_name: string; code: string } | null;
+}

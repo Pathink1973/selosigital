@@ -1,37 +1,40 @@
 # Selo Digital
 
-Protótipo funcional de cartão de fidelidade digital para negócios locais portugueses, sem Apple Wallet nem Google Wallet.
+Cartão de fidelidade digital para negócios locais portugueses, sem Apple Wallet nem Google Wallet, com contas reais e dados no Supabase.
 
-O negócio cria um cartão de selos, o cliente cria uma conta rápida com nome e telemóvel ou email, recebe um QR pessoal e soma um selo em cada visita. Cartão completo, recompensa resgatada, cartão novo.
+O negócio cria a conta e o cartão de selos, o cliente cria a conta, adere ao cartão do negócio, mostra o QR em cada visita e soma selos até ao prémio. Ao completar o cartão, soma um prémio pronto e os selos voltam a zero. O negócio resgata o prémio na caixa.
+
+Publicado em https://selo-digital-beta.vercel.app
+
+## Como funciona
+
+- **Registo com papel:** no registo escolhe-se cliente ou negócio. Cliente cria perfil com nome e código legível único, negócio cria o cartão com nome, categoria, selos necessários e prémio.
+- **Cliente:** vê os negócios públicos, adere a um cartão, vê os seus selos e prémios prontos, mostra o QR com o seu código.
+- **Negócio:** edita o cartão, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
+- **Demonstração:** o telemóvel na página inicial é só demonstração com dados fictícios, identificado como tal. Não há modo local com dados reais.
+
+## Arquitetura real
+
+- **Frontend:** React, TypeScript e Vite, PWA instalável com manifesto, service worker e ícones próprios gerados no build a partir de fonte de texto em `scripts/pwa-icons.mjs`. O service worker guarda só a casca da app, nunca dados de contas.
+- **Backend:** Supabase, projeto Selo Digital App, região eu-west-1 (Irlanda), plano Free. Autenticação por email e palavra-passe. O cliente usa a publishable key pública no código, segura com RLS ativo. A secret key nunca entra no frontend nem no repositório.
+- **Tabelas:** `businesses`, `customers`, `cards` e `stamp_events`, todas com Row Level Security.
+- **Regras RLS:** negócios com leitura pública e escrita só do dono. Cliente só vê e altera o seu perfil e lê os seus cartões. Negócio só vê clientes que aderiram ao seu cartão, soma selos e resgata nos seus cartões. Cliente adere criando cartão a zero, não consegue somar selos a si próprio. Cada soma e resgate fica registado em `stamp_events`.
+- **Perfil após confirmação:** os dados do registo viajam nos metadados da conta, por isso o perfil de cliente ou negócio é criado na primeira entrada, mesmo quando a confirmação por email adia a sessão.
+
+## Limites conhecidos
+
+- **Confirmação por email ativa:** confirmada em teste a 2026-12-26, o registo não inicia sessão e o login antes de confirmar devolve erro. A interface avisa o utilizador. Para entrada imediata, desligar Confirm email em Authentication, Providers, Email, no painel Supabase, decisão do dono do projeto.
+- **QR ainda é código legível:** o QR guarda o código fixo do cliente. Assinatura rotativa com validade curta contra fraude fica para fase seguinte, tal como leitura de QR pela câmara.
+- **Cliente precisa de aderir primeiro:** pelas regras RLS, o negócio só encontra o cliente pelo código depois de ele aderir ao cartão na app. A interface explica isto quando o código não é encontrado.
+- **Sem limites anti-abuso ainda:** intervalo mínimo entre selos, teto diário e papéis de funcionário ficam para fase seguinte.
+- **Plano Free do Supabase:** projetos gratuitos podem pausar com inatividade prolongada e têm limites de email de autenticação.
 
 ## Testar localmente
 
 ```bash
 npm install
 npm run dev
+npm run lint
+npm test
+npm run build
 ```
-
-Fluxo de demonstração no mesmo aparelho:
-
-1. Em **O meu cartão**, cria uma conta rápida.
-2. Em **Negócio**, usa a leitura simulada ou escreve o código do cliente para somar selos.
-3. Ao completar o cartão, resgata a recompensa e o cartão recomeça.
-
-## Estado do protótipo
-
-- Dados guardados só no aparelho, em `localStorage`. Sem recolha, sem analytics, sem chaves.
-- QR gerado no browser a partir do código do cliente.
-- PWA instalável com manifesto, service worker e ícones próprios.
-- Leitura de QR pela câmara ainda não existe, a vista do negócio usa código escrito ou leitura simulada.
-
-## Arquitetura proposta para produção
-
-- **Autenticação:** conta rápida com código de verificação por email ou SMS, sem palavra-passe pesada. Sessão recuperável noutro telemóvel.
-- **Base de dados por negócio:** cada negócio tem os seus cartões, clientes e visitas isolados, com regras de acesso estritas no servidor, no espírito das regras da Medicação Diária. O cliente só vê os seus cartões, o negócio só vê os seus clientes.
-- **QR assinado contra fraude:** o QR deixa de ser um código fixo e passa a ser um token assinado no servidor, com validade curta e rotação, para ninguém somar selos com uma fotografia antiga. Cada soma fica registada com hora, negócio e funcionário.
-- **Limites:** um selo por visita, intervalo mínimo entre selos do mesmo cliente, teto diário por negócio e registo de auditoria para resgates.
-- **Custos:** plano gratuito de base de dados e alojamento chega para os primeiros negócios. Sem conta de developer Apple, porque não há passes Wallet.
-
-## Tecnologia
-
-React, TypeScript e Vite. Ícones da PWA gerados no build a partir de fonte de texto em `scripts/pwa-icons.mjs`.
