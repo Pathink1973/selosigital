@@ -8,7 +8,8 @@ import {
   CardWithBusiness,
   CardWithCustomer,
 } from './supabase';
-import { gerarCodigo, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, type Tema } from './logica';
+import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
 type Vista = 'inicio' | 'conta' | 'painel';
@@ -51,7 +52,17 @@ export default function App() {
       window.matchMedia('(prefers-color-scheme: light)').matches,
     );
   });
-  const [vista, setVista] = useState<Vista>('inicio');
+  // Codigo vindo do QR do negocio: ?codigo=... preenche a adesao do cliente
+  // e fica guardado na sessao do separador ate aderir, mesmo com registo pelo meio.
+  const [codigoDoLink] = useState<string>(() => {
+    const daUrl = extrairCodigoNegocio(window.location.search);
+    if (daUrl) {
+      try { window.sessionStorage.setItem('selo-digital-codigo-adesao', daUrl); } catch { /* sem armazenamento */ }
+      return daUrl;
+    }
+    try { return window.sessionStorage.getItem('selo-digital-codigo-adesao') || ''; } catch { return ''; }
+  });
+  const [vista, setVista] = useState<Vista>(() => (codigoDoLink ? 'conta' : 'inicio'));
   const [mensagem, setMensagem] = useState<Mensagem | null>(null);
   const [instalar, setInstalar] = useState<Event | null>(null);
   const [aCarregar, setACarregar] = useState(true);
@@ -64,6 +75,8 @@ export default function App() {
   const [negocios, setNegocios] = useState<Business[]>([]);
   const [clientesNegocio, setClientesNegocio] = useState<CardWithCustomer[]>([]);
   const [qr, setQr] = useState('');
+  const [qrNegocio, setQrNegocio] = useState('');
+  const [leitorAberto, setLeitorAberto] = useState(false);
 
   // Formulario de conta
   const [modoConta, setModoConta] = useState<'entrar' | 'criar'>('criar');
@@ -73,7 +86,7 @@ export default function App() {
   const [selosNecessarios, setSelosNecessarios] = useState(8);
   const [premio, setPremio] = useState('Um café grátis');
   const [codigoNegocio, setCodigoNegocio] = useState('');
-  const [codigoAdesao, setCodigoAdesao] = useState('');
+  const [codigoAdesao, setCodigoAdesao] = useState(codigoDoLink);
   const [email, setEmail] = useState('');
   const [palavraPasse, setPalavraPasse] = useState('');
 
@@ -112,6 +125,18 @@ export default function App() {
       // Sem armazenamento disponivel, o tema vale so para esta visita.
     }
   };
+
+  useEffect(() => {
+    if (codigoDoLink) {
+      dizer(`Código ${codigoDoLink} guardado. Entra ou cria conta de cliente e adere sem escrever o código.`, 'info');
+    }
+    // So na abertura da pagina.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (utilizador && cliente && vista === 'conta') setVista('painel');
+  }, [utilizador, cliente, vista]);
 
   useEffect(() => {
     const ouvinte = (e: Event) => { e.preventDefault(); setInstalar(e); };
@@ -222,6 +247,14 @@ export default function App() {
       .catch(() => setQr(''));
   }, [cliente]);
 
+  useEffect(() => {
+    if (!negocio?.promo_code) { setQrNegocio(''); return; }
+    QRCode.toDataURL(linkAdesao(negocio.promo_code, window.location.origin),
+      { width: 420, margin: 1, color: { dark: '#1c1917', light: '#ffffff' } })
+      .then(setQrNegocio)
+      .catch(() => setQrNegocio(''));
+  }, [negocio]);
+
   const criarConta = async () => {
     if (nome.trim().length < 2) return dizer(papel === 'cliente' ? 'Escreve o teu nome.' : 'Escreve o nome do negócio.', 'erro');
     if (!email.includes('@')) return dizer('Escreve um email válido.', 'erro');
@@ -291,6 +324,8 @@ export default function App() {
     });
     setOcupado(false);
     if (error) return dizer('Não foi possível aderir. Talvez já tenhas cartão neste negócio.', 'erro');
+    try { window.sessionStorage.removeItem('selo-digital-codigo-adesao'); } catch { /* sem armazenamento */ }
+    setCodigoAdesao('');
     dizer(`Cartão do ${neg.name} ativo. Mostra o teu QR em cada visita.`, 'ok');
     await carregarPainel(cliente, null);
   };
@@ -348,22 +383,22 @@ export default function App() {
     const nomeCliente = cartao.customers?.display_name || 'Cliente';
     dizer(
       seguinte.completou
-        ? `Cartão completo. ${nomeCliente} ganhou: ${negocio.reward}. O cartão voltou a zero.`
-        : `Selo registado para ${nomeCliente}. Faltam ${negocio.stamps_needed - seguinte.stamps}.`,
+        ? `Cartão completo. ${nomeCliente} ganhou: ${negocio.reward}. Tem ${seguinte.rewards_ready} prémio(s) pronto(s) e o cartão voltou a 0 de ${negocio.stamps_needed} selos.`
+        : `Selo registado para ${nomeCliente}. Agora tem ${seguinte.stamps} de ${negocio.stamps_needed} selos. Faltam ${negocio.stamps_needed - seguinte.stamps}.`,
       'ok',
     );
     await carregarPainel(null, negocio);
   };
 
-  const registarVisita = async () => {
+  const registarVisita = async (codigoBruto?: string) => {
     if (!negocio) return;
-    const codigo = codigoVisita.trim().toUpperCase();
+    const codigo = (codigoBruto ?? codigoVisita).trim().toUpperCase();
     if (codigo.length < 6) return dizer('Escreve o código completo do cliente.', 'erro');
     setOcupado(true);
     const { data: cli } = await supabase.from('customers').select('*').eq('code', codigo).maybeSingle();
     if (!cli) {
       setOcupado(false);
-      return dizer('Código não encontrado, ou o cliente ainda não aderiu ao teu cartão na app. Pede-lhe para aderir primeiro e mostrar o QR.', 'erro');
+      return dizer('Cliente não encontrado, ou ainda não aderiu ao teu cartão na app. Pede-lhe para aderir primeiro, com o teu QR de adesão ou o teu código, e mostrar depois o QR dele.', 'erro');
     }
     const clienteEncontrado = cli as Customer;
     const { data: cartaoExistente } = await supabase.from('cards').select('*, customers(display_name, code)')
@@ -382,6 +417,61 @@ export default function App() {
     setOcupado(false);
     setCodigoVisita('');
     await somarSeloCartao(cartao);
+  };
+
+  const aoLerQRCliente = (texto: string) => {
+    setLeitorAberto(false);
+    const codigo = extrairCodigoCliente(texto);
+    if (!codigo) {
+      dizer('QR não reconhecido como cartão de cliente do Selo Digital. Tenta outra vez, ou escreve o código à mão.', 'erro');
+      return;
+    }
+    setCodigoVisita(codigo);
+    void registarVisita(codigo);
+  };
+
+  // Cartaz para montra e balcao: nome, QR de adesao e codigo legivel.
+  const descarregarCartaz = async () => {
+    if (!negocio?.promo_code) return;
+    const link = linkAdesao(negocio.promo_code, window.location.origin);
+    const qrUrl = await QRCode.toDataURL(link, { width: 760, margin: 1, color: { dark: '#1c1917', light: '#ffffff' } });
+    const imagem = new Image();
+    await new Promise<void>((resolve, reject) => {
+      imagem.onload = () => resolve();
+      imagem.onerror = () => reject(new Error('qr'));
+      imagem.src = qrUrl;
+    });
+    const tela = document.createElement('canvas');
+    tela.width = 1080;
+    tela.height = 1400;
+    const ctx = tela.getContext('2d');
+    if (!ctx) return dizer('Não foi possível gerar o cartaz neste navegador.', 'erro');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, tela.width, tela.height);
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(0, 0, tela.width, 190);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = '900 64px system-ui, sans-serif';
+    ctx.fillText('SeloDigital', tela.width / 2, 118);
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '800 58px system-ui, sans-serif';
+    ctx.fillText(negocio.name.slice(0, 28), tela.width / 2, 290);
+    ctx.font = '400 40px system-ui, sans-serif';
+    ctx.fillStyle = '#57534e';
+    ctx.fillText('Aponta a câmara e junta selos', tela.width / 2, 355);
+    ctx.drawImage(imagem, (tela.width - 720) / 2, 410, 720, 720);
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '800 52px system-ui, sans-serif';
+    ctx.fillText(negocio.promo_code, tela.width / 2, 1225);
+    ctx.font = '400 36px system-ui, sans-serif';
+    ctx.fillStyle = '#57534e';
+    ctx.fillText(`${negocio.stamps_needed} selos valem: ${negocio.reward}`.slice(0, 44), tela.width / 2, 1305);
+    const ligacao = document.createElement('a');
+    ligacao.href = tela.toDataURL('image/png');
+    ligacao.download = `selo-digital-qr-${negocio.promo_code.toLowerCase()}.png`;
+    ligacao.click();
+    dizer('Cartaz descarregado. Imprime e põe na montra ou no balcão.', 'ok');
   };
 
   const resgatar = async (cartao: CardWithCustomer) => {
@@ -583,7 +673,7 @@ export default function App() {
               {qr ? <img src={qr} alt={`Código QR de ${cliente.display_name}`} width={220} height={220} /> : <p>A gerar o QR…</p>}
               <p className="codigo">{cliente.code}</p>
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
-                O negócio escreve o código e o selo entra na hora.
+                O negócio lê este QR com a câmara, ou escreve o código, e o selo entra na hora.
               </p>
             </div>
           </div>
@@ -633,15 +723,49 @@ export default function App() {
             <div className="painel">
               <h3>Registar visita</h3>
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
-                Escreve o código que o cliente mostra no QR. O cliente precisa de ter aderido
-                ao teu cartão na app.
+                Lê o QR que o cliente mostra, ou escreve o código dele à mão. O cliente
+                precisa de ter aderido ao teu cartão na app.
               </p>
-              <label className="campo"><span>Código do cliente</span>
+              {!leitorAberto && (
+                <button className="botao laranja" type="button" disabled={ocupado} onClick={() => setLeitorAberto(true)}>
+                  Ler QR do cliente
+                </button>
+              )}
+              {leitorAberto && (
+                <LeitorQR onCodigo={aoLerQRCliente} onCancelar={() => setLeitorAberto(false)} />
+              )}
+              <label className="campo" style={{ marginTop: 18 }}><span>Código do cliente, escrito à mão</span>
                 <input value={codigoVisita} onChange={(e) => setCodigoVisita(e.target.value)}
                   placeholder="Exemplo: SELOS-MARIA-4821" autoCapitalize="characters" />
               </label>
-              <button className="botao" disabled={ocupado} onClick={registarVisita}>Somar um selo</button>
+              <button className="botao" disabled={ocupado} onClick={() => void registarVisita()}>Somar um selo</button>
             </div>
+          </div>
+
+          <div className="painel qr-adesao">
+            <h3>QR para os clientes aderirem</h3>
+            {negocio.promo_code ? (
+              <>
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  O cliente aponta a câmara do telemóvel a este QR, a app abre com o teu
+                  código já preenchido e ele adere sem escrever nada. Descarrega o cartaz
+                  e põe na montra ou no balcão.
+                </p>
+                {qrNegocio
+                  ? <img className="qr-adesao-imagem" src={qrNegocio} alt={`QR de adesão ao cartão do ${negocio.name}`} width={280} height={280} />
+                  : <p>A gerar o QR…</p>}
+                <p className="codigo">{negocio.promo_code}</p>
+                <p className="qr-adesao-link">{linkAdesao(negocio.promo_code, window.location.origin)}</p>
+                <button className="botao laranja" type="button" onClick={() => void descarregarCartaz()}>
+                  Descarregar cartaz para imprimir
+                </button>
+              </>
+            ) : (
+              <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                Cria primeiro o código do negócio no cartão acima e guarda. O QR de adesão
+                aparece aqui logo a seguir.
+              </p>
+            )}
           </div>
 
           <div className="painel">
@@ -699,8 +823,9 @@ export default function App() {
         <p className="rodape-nota">
           <strong>Contas reais:</strong> os dados vivem no Supabase, na Europa, com regras de
           segurança por utilizador. O cliente só vê os seus cartões, o negócio só vê os seus
-          clientes. Nesta fase o QR guarda o código legível do cliente, a assinatura rotativa
-          contra fraude entra numa fase seguinte.
+          clientes. O negócio lê o QR do cliente pela câmara, com leitura local no aparelho,
+          e mostra o seu QR de adesão na montra. Nesta fase os QR guardam códigos legíveis,
+          a assinatura rotativa contra fraude entra numa fase seguinte.
         </p>
         <div className="rodape-gigante" aria-hidden="true">SELO DIGITAL</div>
         <div className="rodape-final">

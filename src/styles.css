@@ -237,3 +237,14 @@ h3 { margin: 0 0 14px; }
 }
 
 .painel, .conta-cartao, .passo-grande, .recurso, .cartao-publico, .video-cartao, .cliente-linha, .botao-tema, .navegacao { transition: background-color .25s ease, border-color .25s ease, color .25s ease; }
+
+/* Leitor de QR do cliente e QR de adesao do negocio */
+.leitor-qr { margin-top: 16px; }
+.leitor-video-caixa { position: relative; border-radius: 24px; overflow: hidden; background: #000; aspect-ratio: 1; max-width: 420px; margin: 0 auto; }
+.leitor-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.leitor-moldura { position: absolute; inset: 16%; border: 3px solid var(--laranja); border-radius: 28px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+.qr-adesao { text-align: center; }
+.qr-adesao p { max-width: 34rem; margin-left: auto; margin-right: auto; }
+.qr-adesao-imagem { width: min(280px, 82vw); height: auto; border-radius: 20px; background: #fff; padding: 10px; }
+.qr-adesao-link { color: var(--suave); font-size: .92rem; word-break: break-all; line-height: 1.5; }
+.qr-adesao .botao { max-width: 420px; margin: 10px auto 0; }

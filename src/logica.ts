@@ -39,6 +39,49 @@ export function validarCodigoNegocio(codigo: string): string | null {
   return null;
 }
 
+// Link de adesao que o QR do negocio guarda. Ao abrir, a app le o
+// parametro codigo e preenche o campo de adesao do cliente.
+export function linkAdesao(codigoNegocio: string, origem: string): string {
+  const codigo = normalizarCodigoNegocio(codigoNegocio);
+  return `${origem.replace(/\/+$/, '')}/?codigo=${encodeURIComponent(codigo)}`;
+}
+
+// Extrai o codigo do negocio de um link de adesao ou de uma query string.
+// Devolve null se nao houver codigo valido.
+export function extrairCodigoNegocio(texto: string): string | null {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = bruto;
+  try {
+    const url = new URL(bruto);
+    candidato = url.searchParams.get('codigo') || url.searchParams.get('code') || '';
+  } catch {
+    if (bruto.startsWith('?') || bruto.includes('codigo=')) {
+      const params = new URLSearchParams(bruto.replace(/^\?/, ''));
+      candidato = params.get('codigo') || params.get('code') || '';
+    }
+  }
+  const codigo = normalizarCodigoNegocio(candidato);
+  return validarCodigoNegocio(codigo) ? null : codigo;
+}
+
+// Extrai o codigo pessoal do cliente do texto lido num QR. Aceita o codigo
+// simples guardado hoje, um link com parametro cliente e texto com o codigo
+// no meio. Devolve null se nao reconhecer um codigo de cliente.
+export function extrairCodigoCliente(texto: string): string | null {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = bruto;
+  try {
+    const url = new URL(bruto);
+    candidato = url.searchParams.get('cliente') || url.searchParams.get('code') || bruto;
+  } catch {
+    // Texto simples, segue para a procura do padrao.
+  }
+  const encontrado = candidato.toUpperCase().match(/SELOS-[A-Z]{1,5}-\d{4}/);
+  return encontrado ? encontrado[0] : null;
+}
+
 export interface EstadoSelos {
   stamps: number;
   rewards_ready: number;

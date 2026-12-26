@@ -74,3 +74,48 @@ assert.equal(resolverTema(null, true), 'claro');
 assert.equal(resolverTema(null, false), 'escuro');
 assert.equal(resolverTema('outra-coisa', true), 'claro');
 console.log('Tema claro e escuro: OK');
+
+// QR nos dois sentidos: link de adesao e extracao de codigos.
+function linkAdesao(codigo, origem) {
+  return `${origem.replace(/\/+$/, '')}/?codigo=${encodeURIComponent(normalizarCodigoNegocio(codigo))}`;
+}
+function extrairCodigoNegocio(texto) {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = bruto;
+  try {
+    const url = new URL(bruto);
+    candidato = url.searchParams.get('codigo') || url.searchParams.get('code') || '';
+  } catch {
+    if (bruto.startsWith('?') || bruto.includes('codigo=')) {
+      const params = new URLSearchParams(bruto.replace(/^\?/, ''));
+      candidato = params.get('codigo') || params.get('code') || '';
+    }
+  }
+  const codigo = normalizarCodigoNegocio(candidato);
+  return validarCodigoNegocio(codigo) ? null : codigo;
+}
+function extrairCodigoCliente(texto) {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = bruto;
+  try {
+    const url = new URL(bruto);
+    candidato = url.searchParams.get('cliente') || url.searchParams.get('code') || bruto;
+  } catch { /* texto simples */ }
+  const encontrado = candidato.toUpperCase().match(/SELOS-[A-Z]{1,5}-\d{4}/);
+  return encontrado ? encontrado[0] : null;
+}
+const link = linkAdesao('LABBUGUER-PROMO', 'https://selo-digital-beta.vercel.app');
+assert.equal(link, 'https://selo-digital-beta.vercel.app/?codigo=LABBUGUER-PROMO');
+assert.equal(extrairCodigoNegocio(link), 'LABBUGUER-PROMO');
+assert.equal(extrairCodigoNegocio('?codigo=cafe-promo'), 'CAFE-PROMO');
+assert.equal(extrairCodigoNegocio('https://exemplo.pt/?outro=1'), null);
+assert.equal(extrairCodigoNegocio(''), null);
+assert.equal(extrairCodigoCliente('SELOS-CLIEN-3669'), 'SELOS-CLIEN-3669');
+assert.equal(extrairCodigoCliente(' selos-maria-4821 '), 'SELOS-MARIA-4821');
+assert.equal(extrairCodigoCliente('https://selo-digital-beta.vercel.app/?cliente=SELOS-ANA-1234'), 'SELOS-ANA-1234');
+assert.equal(extrairCodigoCliente('LABBUGUER-PROMO'), null, 'codigo do negocio nao e codigo de cliente');
+assert.equal(extrairCodigoCliente('https://exemplo.pt/'), null);
+assert.equal(extrairCodigoCliente(''), null);
+console.log('QR de adesao e leitura do QR do cliente: OK');

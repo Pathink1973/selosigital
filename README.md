@@ -9,8 +9,8 @@ Publicado em https://selo-digital-beta.vercel.app
 ## Como funciona
 
 - **Registo com papel:** no registo escolhe-se cliente ou negócio. Cliente cria perfil com nome e código legível único até 16 caracteres. Negócio cria o cartão com nome, categoria, selos necessários, prémio e código do negócio próprio, único, com 6 a 24 letras, números ou hífenes.
-- **Cliente:** adere escrevendo o código do negócio ou escolhendo na lista de negócios públicos, vê os seus selos e prémios prontos, mostra o QR com o seu código.
-- **Negócio:** vê e partilha o seu código no painel, edita o cartão e o código, regista visita pelo código do cliente, soma selos, resgata prémios e lista os clientes com cartão.
+- **Cliente:** adere escrevendo o código do negócio, lendo o QR de adesão do negócio com a câmara do telemóvel, que abre a app com o código já preenchido, ou escolhendo na lista de negócios públicos. Vê os seus selos e prémios prontos e mostra o QR com o seu código pessoal.
+- **Negócio:** vê e partilha o seu código no painel, mostra o QR de adesão com link `/?codigo=CODIGO` e descarrega cartaz PNG com nome, QR e código legível para montra e balcão. Edita o cartão e o código, regista visita lendo o QR do cliente pela câmara, com permissão pedida só ao tocar e leitura local no aparelho, ou escrevendo o código à mão. Soma selos, resgata prémios e lista os clientes com cartão.
 - **Landing:** ambiente escuro com laranja, hero centrado, palco oval com telemóvel e cartões de demonstração tocáveis, benefícios numerados, secção de vídeo com cinco passos e player preparado, três passos, oito recursos, cartões para cliente e negócio, segurança e chamada final. Textos e marca próprios do Selo Digital.
 - **Tema claro e escuro:** o botão circular do Sol no cabeçalho alterna entre tema escuro e tema claro em toda a app, landing, entrada, registo e painéis, com ícone Sol no escuro e Lua no claro. A preferência fica guardada no aparelho, na primeira visita segue o tema do sistema e um script inicial aplica o tema antes da primeira pintura para não piscar. O telemóvel de demonstração continua escuro por dentro nos dois temas.
 - **Demonstração:** os cartões no telemóvel da landing são fictícios e estão identificados como demonstração. Não há modo local com dados reais.
@@ -18,7 +18,7 @@ Publicado em https://selo-digital-beta.vercel.app
 
 ## Arquitetura real
 
-- **Frontend:** React, TypeScript e Vite, PWA instalável com manifesto, service worker e ícones próprios gerados no build a partir de fonte de texto em `scripts/pwa-icons.mjs`. O service worker guarda só a casca da app, nunca dados de contas.
+- **Frontend:** React, TypeScript e Vite, leitura de QR com jsQR carregado só quando o leitor abre, PWA instalável com manifesto, service worker e ícones próprios gerados no build a partir de fonte de texto em `scripts/pwa-icons.mjs`. O service worker guarda só a casca da app, nunca dados de contas.
 - **Backend:** Supabase, projeto Selo Digital App, região eu-west-1 (Irlanda), plano Free. Autenticação por email e palavra-passe. O cliente usa a publishable key pública no código, segura com RLS ativo. A secret key nunca entra no frontend nem no repositório.
 - **Tabelas:** `businesses` com `promo_code` único para o código de cada negócio, `customers`, `cards` e `stamp_events`, todas com Row Level Security. Funções auxiliares `security definer` nas policies evitam recursão entre clientes e cartões.
 - **Regras RLS:** negócios com leitura pública e escrita só do dono. Cliente só vê e altera o seu perfil e lê os seus cartões. Negócio só vê clientes que aderiram ao seu cartão, soma selos e resgata nos seus cartões. Cliente adere criando cartão a zero, não consegue somar selos a si próprio. Cada soma e resgate fica registado em `stamp_events`.
@@ -27,7 +27,7 @@ Publicado em https://selo-digital-beta.vercel.app
 ## Limites conhecidos
 
 - **Confirmação por email desligada:** por decisão do dono a 2026-12-26, o registo entra de imediato, sem confirmar email. O perfil continua a ser criado a partir dos metadados do registo.
-- **QR ainda é código legível:** o QR guarda o código fixo do cliente. Assinatura rotativa com validade curta contra fraude fica para fase seguinte, tal como leitura de QR pela câmara.
+- **QR ainda é código legível:** o QR do cliente guarda o código pessoal fixo e o QR do negócio guarda o link de adesão com o código do negócio. Assinatura rotativa com validade curta contra fraude fica para fase seguinte. A leitura usa BarcodeDetector quando o navegador o oferece e jsQR local nos restantes, por exemplo Safari no iPhone, sem enviar imagens para servidor. A câmara exige HTTPS e permissão do utilizador, e o código escrito continua como alternativa.
 - **Cliente precisa de aderir primeiro:** pelas regras RLS, o negócio só encontra o cliente pelo código depois de ele aderir ao cartão na app. A interface explica isto quando o código não é encontrado.
 - **Sem limites anti-abuso ainda:** intervalo mínimo entre selos, teto diário e papéis de funcionário ficam para fase seguinte.
 - **Plano Free do Supabase:** projetos gratuitos podem pausar com inatividade prolongada e têm limites de email de autenticação.
