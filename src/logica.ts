@@ -39,6 +39,21 @@ export function validarCodigoNegocio(codigo: string): string | null {
   return null;
 }
 
+export function validarCodigoPromocional(codigo: string): string | null {
+  const normalizado = normalizarCodigoNegocio(codigo);
+  if (!normalizado) return 'Escreve o código promocional.';
+  if (normalizado.length < 6 || normalizado.length > 24) {
+    return 'O código promocional precisa de 6 a 24 caracteres.';
+  }
+  if (!/^[A-Z0-9-]+$/.test(normalizado)) {
+    return 'O código promocional só pode ter letras, números e hífenes.';
+  }
+  if (normalizado.startsWith('-') || normalizado.endsWith('-')) {
+    return 'O código promocional não pode começar nem acabar com hífen.';
+  }
+  return null;
+}
+
 // Link de adesao que o QR do negocio guarda. Ao abrir, a app le o
 // parametro codigo e preenche o campo de adesao do cliente.
 export function linkAdesao(codigoNegocio: string, origem: string): string {

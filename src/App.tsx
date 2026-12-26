@@ -7,8 +7,9 @@ import {
   Customer,
   CardWithBusiness,
   CardWithCustomer,
+  PromoCode,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -77,6 +78,12 @@ export default function App() {
   const [qr, setQr] = useState('');
   const [qrNegocio, setQrNegocio] = useState('');
   const [leitorAberto, setLeitorAberto] = useState(false);
+  const [codigosPromo, setCodigosPromo] = useState<PromoCode[]>([]);
+  const [codigosIndisponiveis, setCodigosIndisponiveis] = useState(false);
+  const [novoCodigoPromo, setNovoCodigoPromo] = useState('');
+  const [codigoQR, setCodigoQR] = useState('');
+  const [cartaoParaApagar, setCartaoParaApagar] = useState<string | null>(null);
+  const [codigoParaRemover, setCodigoParaRemover] = useState<string | null>(null);
 
   // Formulario de conta
   const [modoConta, setModoConta] = useState<'entrar' | 'criar'>('criar');
@@ -166,6 +173,18 @@ export default function App() {
         .eq('business_id', neg.id)
         .order('updated_at', { ascending: false });
       setClientesNegocio((data as CardWithCustomer[]) || []);
+      const { data: promos, error: erroPromos } = await supabase
+        .from('promo_codes')
+        .select('*')
+        .eq('business_id', neg.id)
+        .order('created_at');
+      if (erroPromos) {
+        setCodigosPromo([]);
+        setCodigosIndisponiveis(true);
+      } else {
+        setCodigosPromo((promos as PromoCode[]) || []);
+        setCodigosIndisponiveis(false);
+      }
     }
   }, [carregarNegocios]);
 
@@ -217,6 +236,7 @@ export default function App() {
       setNegocio(null);
       setMeusCartoes([]);
       setClientesNegocio([]);
+      setCodigosPromo([]);
       setACarregar(false);
       return;
     }
@@ -247,13 +267,15 @@ export default function App() {
       .catch(() => setQr(''));
   }, [cliente]);
 
+  const codigoSelecionadoQR = codigoQR || negocio?.promo_code || '';
+
   useEffect(() => {
-    if (!negocio?.promo_code) { setQrNegocio(''); return; }
-    QRCode.toDataURL(linkAdesao(negocio.promo_code, window.location.origin),
+    if (!codigoSelecionadoQR) { setQrNegocio(''); return; }
+    QRCode.toDataURL(linkAdesao(codigoSelecionadoQR, window.location.origin),
       { width: 420, margin: 1, color: { dark: '#1c1917', light: '#ffffff' } })
       .then(setQrNegocio)
       .catch(() => setQrNegocio(''));
-  }, [negocio]);
+  }, [codigoSelecionadoQR]);
 
   const criarConta = async () => {
     if (nome.trim().length < 2) return dizer(papel === 'cliente' ? 'Escreve o teu nome.' : 'Escreve o nome do negócio.', 'erro');
@@ -266,7 +288,10 @@ export default function App() {
       setOcupado(true);
       const { data: codigoExistente } = await supabase.from('businesses')
         .select('id').eq('promo_code', codigoNormalizado).maybeSingle();
-      if (codigoExistente) {
+      const { data: emUso } = codigoExistente
+        ? { data: true }
+        : await supabase.rpc('codigo_em_uso', { codigo: codigoNormalizado });
+      if (codigoExistente || emUso) {
         setOcupado(false);
         return dizer('Esse código de negócio já está a ser usado. Escolhe outro código.', 'erro');
       }
@@ -338,9 +363,18 @@ export default function App() {
     setOcupado(true);
     const { data, error } = await supabase.from('businesses')
       .select('*').eq('promo_code', codigo).maybeSingle();
+    let neg = (data as Business) || null;
+    if (!error && !neg) {
+      const { data: validado } = await supabase.rpc('validar_codigo_adesao', { codigo });
+      const businessId = Array.isArray(validado) && validado[0]?.business_id;
+      if (businessId) {
+        const { data: porPromo } = await supabase.from('businesses')
+          .select('*').eq('id', businessId).maybeSingle();
+        neg = (porPromo as Business) || null;
+      }
+    }
     setOcupado(false);
-    if (error || !data) return dizer('Não encontrámos um negócio com esse código. Confirma o código e tenta outra vez.', 'erro');
-    const neg = data as Business;
+    if (error || !neg) return dizer('Não encontrámos um negócio com esse código ativo. Confirma o código e tenta outra vez.', 'erro');
     if (idsComCartao.has(neg.id)) return dizer(`Já tens cartão no ${neg.name}.`, 'info');
     setCodigoAdesao('');
     await aderir(neg);
@@ -352,6 +386,9 @@ export default function App() {
     const codigoNormalizado = normalizarCodigoNegocio(edicao.promo_code);
     const erroCodigo = validarCodigoNegocio(codigoNormalizado);
     if (erroCodigo) return dizer(erroCodigo, 'erro');
+    if (codigosPromo.some((c) => c.code === codigoNormalizado)) {
+      return dizer('Esse código já é um código promocional teu. Remove-o primeiro ou escolhe outro código principal.', 'erro');
+    }
     setOcupado(true);
     const { data, error } = await supabase.from('businesses').update({
       name: edicao.name.trim(),
@@ -432,8 +469,8 @@ export default function App() {
 
   // Cartaz para montra e balcao: nome, QR de adesao e codigo legivel.
   const descarregarCartaz = async () => {
-    if (!negocio?.promo_code) return;
-    const link = linkAdesao(negocio.promo_code, window.location.origin);
+    if (!negocio || !codigoSelecionadoQR) return;
+    const link = linkAdesao(codigoSelecionadoQR, window.location.origin);
     const qrUrl = await QRCode.toDataURL(link, { width: 760, margin: 1, color: { dark: '#1c1917', light: '#ffffff' } });
     const imagem = new Image();
     await new Promise<void>((resolve, reject) => {
@@ -463,13 +500,13 @@ export default function App() {
     ctx.drawImage(imagem, (tela.width - 720) / 2, 410, 720, 720);
     ctx.fillStyle = '#1c1917';
     ctx.font = '800 52px system-ui, sans-serif';
-    ctx.fillText(negocio.promo_code, tela.width / 2, 1225);
+    ctx.fillText(codigoSelecionadoQR, tela.width / 2, 1225);
     ctx.font = '400 36px system-ui, sans-serif';
     ctx.fillStyle = '#57534e';
     ctx.fillText(`${negocio.stamps_needed} selos valem: ${negocio.reward}`.slice(0, 44), tela.width / 2, 1305);
     const ligacao = document.createElement('a');
     ligacao.href = tela.toDataURL('image/png');
-    ligacao.download = `selo-digital-qr-${negocio.promo_code.toLowerCase()}.png`;
+    ligacao.download = `selo-digital-qr-${codigoSelecionadoQR.toLowerCase()}.png`;
     ligacao.click();
     dizer('Cartaz descarregado. Imprime e põe na montra ou no balcão.', 'ok');
   };
@@ -484,6 +521,80 @@ export default function App() {
     await supabase.from('stamp_events').insert({ card_id: cartao.id, kind: 'redeem' });
     dizer(`Prémio entregue a ${cartao.customers?.display_name || 'cliente'}: ${negocio.reward}.`, 'ok');
     await carregarPainel(null, negocio);
+  };
+
+  const apagarCartao = async (cartao: CardWithBusiness) => {
+    if (!cliente) return;
+    setOcupado(true);
+    await supabase.from('stamp_events').delete().eq('card_id', cartao.id);
+    const { data, error } = await supabase.from('cards')
+      .delete().eq('id', cartao.id).select('id');
+    setOcupado(false);
+    setCartaoParaApagar(null);
+    if (error || !data || data.length === 0) {
+      return dizer('Não foi possível apagar este cartão. Tenta outra vez daqui a pouco.', 'erro');
+    }
+    dizer(`Cartão do ${cartao.businesses?.name || 'negócio'} apagado. A tua conta continua ativa e podes aderir outra vez a zero quando quiseres.`, 'ok');
+    await carregarPainel(cliente, null);
+  };
+
+  const adicionarCodigoPromo = async () => {
+    if (!negocio) return;
+    const codigo = normalizarCodigoNegocio(novoCodigoPromo);
+    const erroCodigo = validarCodigoPromocional(codigo);
+    if (erroCodigo) return dizer(erroCodigo, 'erro');
+    if (codigo === negocio.promo_code) {
+      return dizer('Esse já é o teu código principal, que fica sempre ativo. Escolhe um código promocional diferente.', 'erro');
+    }
+    if (codigosPromo.some((c) => c.code === codigo)) {
+      return dizer('Esse código promocional já existe no teu negócio.', 'erro');
+    }
+    setOcupado(true);
+    const { data: emUso } = await supabase.rpc('codigo_em_uso', { codigo });
+    if (emUso) {
+      setOcupado(false);
+      return dizer('Esse código já está a ser usado. Escolhe outro código promocional.', 'erro');
+    }
+    const { data, error } = await supabase.from('promo_codes').insert({
+      business_id: negocio.id, code: codigo, active: true,
+    }).select().single();
+    setOcupado(false);
+    if (error) {
+      return dizer(error.code === '23505'
+        ? 'Esse código já está a ser usado. Escolhe outro código promocional.'
+        : 'Não foi possível adicionar o código promocional. Tenta outra vez.', 'erro');
+    }
+    setCodigosPromo([...codigosPromo, data as PromoCode]);
+    setNovoCodigoPromo('');
+    dizer(`Código promocional ${codigo} ativo. Os clientes podem aderir com ele.`, 'ok');
+  };
+
+  const alternarCodigoPromo = async (promo: PromoCode) => {
+    setOcupado(true);
+    const { data, error } = await supabase.from('promo_codes')
+      .update({ active: !promo.active }).eq('id', promo.id).select().single();
+    setOcupado(false);
+    if (error || !data) return dizer('Não foi possível mudar o estado deste código. Tenta outra vez.', 'erro');
+    const atualizado = data as PromoCode;
+    setCodigosPromo(codigosPromo.map((c) => (c.id === promo.id ? atualizado : c)));
+    if (!atualizado.active && codigoQR === promo.code) setCodigoQR('');
+    dizer(atualizado.active
+      ? `Código ${promo.code} ativo outra vez. Novas adesões com ele voltam a funcionar.`
+      : `Código ${promo.code} desativado. Novas adesões com ele deixam de funcionar, mas clientes, selos e prémios ficam intactos.`, 'ok');
+  };
+
+  const removerCodigoPromo = async (promo: PromoCode) => {
+    setOcupado(true);
+    const { data, error } = await supabase.from('promo_codes')
+      .delete().eq('id', promo.id).select('id');
+    setOcupado(false);
+    setCodigoParaRemover(null);
+    if (error || !data || data.length === 0) {
+      return dizer('Não foi possível remover este código. Tenta outra vez.', 'erro');
+    }
+    setCodigosPromo(codigosPromo.filter((c) => c.id !== promo.id));
+    if (codigoQR === promo.code) setCodigoQR('');
+    dizer(`Código ${promo.code} removido. Clientes, cartões, selos e prémios ficam intactos, só novas adesões com este código deixam de funcionar.`, 'ok');
   };
 
   const irParaPainel = () => setVista(utilizador ? 'painel' : 'conta');
@@ -632,6 +743,30 @@ export default function App() {
                       Mostra o teu QR na caixa e pede o resgate: <strong>{cartao.businesses.reward}</strong>.
                     </p>
                   )}
+                  {cartaoParaApagar === cartao.id ? (
+                    <div className="confirmacao" role="alertdialog" aria-label={`Confirmar apagar cartão do ${cartao.businesses.name}`}>
+                      <p>
+                        Apagar o cartão do <strong>{cartao.businesses.name}</strong>? Perdes os{' '}
+                        {cartao.stamps} {cartao.stamps === 1 ? 'selo' : 'selos'}
+                        {cartao.rewards_ready > 0
+                          ? ` e ${cartao.rewards_ready} ${cartao.rewards_ready === 1 ? 'prémio pronto' : 'prémios prontos'}`
+                          : ''} deste negócio. A tua conta não é apagada e podes aderir
+                        outra vez a zero quando quiseres.
+                      </p>
+                      <div className="acoes">
+                        <button className="botao perigo pequeno" disabled={ocupado} onClick={() => void apagarCartao(cartao)}>
+                          Sim, apagar cartão
+                        </button>
+                        <button className="botao secundario pequeno" disabled={ocupado} onClick={() => setCartaoParaApagar(null)}>
+                          Manter cartão
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button className="botao-apagar" type="button" onClick={() => setCartaoParaApagar(cartao.id)}>
+                      Apagar cartão
+                    </button>
+                  )}
                 </div>
               ))}
               <div className="painel">
@@ -751,11 +886,30 @@ export default function App() {
                   código já preenchido e ele adere sem escrever nada. Descarrega o cartaz
                   e põe na montra ou no balcão.
                 </p>
+                <div className="seletor-codigo" aria-label="Escolher código do QR">
+                  <button
+                    type="button"
+                    className={codigoSelecionadoQR === negocio.promo_code ? 'ativo' : ''}
+                    onClick={() => setCodigoQR('')}
+                  >
+                    Principal: {negocio.promo_code}
+                  </button>
+                  {codigosPromo.filter((c) => c.active).map((promo) => (
+                    <button
+                      type="button"
+                      key={promo.id}
+                      className={codigoSelecionadoQR === promo.code ? 'ativo' : ''}
+                      onClick={() => setCodigoQR(promo.code)}
+                    >
+                      {promo.code}
+                    </button>
+                  ))}
+                </div>
                 {qrNegocio
                   ? <img className="qr-adesao-imagem" src={qrNegocio} alt={`QR de adesão ao cartão do ${negocio.name}`} width={280} height={280} />
                   : <p>A gerar o QR…</p>}
-                <p className="codigo">{negocio.promo_code}</p>
-                <p className="qr-adesao-link">{linkAdesao(negocio.promo_code, window.location.origin)}</p>
+                <p className="codigo">{codigoSelecionadoQR}</p>
+                <p className="qr-adesao-link">{linkAdesao(codigoSelecionadoQR, window.location.origin)}</p>
                 <button className="botao laranja" type="button" onClick={() => void descarregarCartaz()}>
                   Descarregar cartaz para imprimir
                 </button>
@@ -765,6 +919,97 @@ export default function App() {
                 Cria primeiro o código do negócio no cartão acima e guarda. O QR de adesão
                 aparece aqui logo a seguir.
               </p>
+            )}
+          </div>
+
+          <div className="painel">
+            <h3>Códigos promocionais</h3>
+            <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+              Além do código principal, que fica sempre ativo e mantém o cartaz a funcionar,
+              podes criar códigos para campanhas, por exemplo um por montra ou por época.
+              Desativar ou remover um código só impede novas adesões com ele. Clientes,
+              cartões, selos e prémios nunca são apagados.
+            </p>
+            {negocio.promo_code && (
+              <div className="lista-clientes">
+                <div className="cliente-linha">
+                  <div className="info">
+                    <strong className="codigo">{negocio.promo_code}</strong>{' '}
+                    <span className="insignia">Principal, sempre ativo</span>
+                    <div>Este código não pode ser removido. É o do cartaz da montra.</div>
+                  </div>
+                </div>
+              </div>
+            )}
+            {codigosIndisponiveis ? (
+              <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                Os códigos promocionais ainda estão a ser ativados na base de dados.
+                O código principal continua a funcionar normalmente.
+              </p>
+            ) : (
+              <>
+                <label className="campo" style={{ marginTop: 18 }}><span>Novo código promocional</span>
+                  <input value={novoCodigoPromo}
+                    onChange={(e) => setNovoCodigoPromo(normalizarCodigoNegocio(e.target.value))}
+                    placeholder="Exemplo: NATAL2026" autoCapitalize="characters" maxLength={24} />
+                  <small style={{ color: 'var(--suave)', lineHeight: 1.45 }}>
+                    Único em toda a app. Usa 6 a 24 letras, números ou hífenes.
+                  </small>
+                </label>
+                <button className="botao laranja" disabled={ocupado} onClick={() => void adicionarCodigoPromo()}>
+                  Adicionar código promocional
+                </button>
+                {codigosPromo.length === 0 ? (
+                  <p style={{ color: 'var(--suave)', lineHeight: 1.55, marginTop: 18 }}>
+                    Ainda não tens códigos promocionais. Cria o primeiro acima.
+                  </p>
+                ) : (
+                  <div className="lista-clientes">
+                    {codigosPromo.map((promo) => (
+                      <div className="cliente-linha" key={promo.id}>
+                        <div className="info">
+                          <strong className="codigo">{promo.code}</strong>{' '}
+                          <span className={promo.active ? 'insignia' : 'insignia inativa'}>
+                            {promo.active ? 'Ativo' : 'Desativado'}
+                          </span>
+                          <div>
+                            {promo.active
+                              ? 'Clientes podem aderir com este código.'
+                              : 'Novas adesões com este código estão bloqueadas.'}
+                          </div>
+                          {codigoParaRemover === promo.id && (
+                            <div className="confirmacao" role="alertdialog" aria-label={`Confirmar remover código ${promo.code}`}>
+                              <p>
+                                Remover o código <strong>{promo.code}</strong>? Só novas adesões
+                                com ele deixam de funcionar. Clientes, cartões, selos e prémios
+                                ficam intactos.
+                              </p>
+                              <div className="acoes">
+                                <button className="botao perigo pequeno" disabled={ocupado} onClick={() => void removerCodigoPromo(promo)}>
+                                  Sim, remover código
+                                </button>
+                                <button className="botao secundario pequeno" disabled={ocupado} onClick={() => setCodigoParaRemover(null)}>
+                                  Manter código
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        {codigoParaRemover !== promo.id && (
+                          <div className="acoes" style={{ marginTop: 0 }}>
+                            <button className="botao secundario pequeno" disabled={ocupado} onClick={() => void alternarCodigoPromo(promo)}>
+                              {promo.active ? 'Desativar' : 'Ativar'}
+                            </button>
+                            <button className="botao-apagar" type="button" disabled={ocupado} onClick={() => setCodigoParaRemover(promo.id)}>
+                              Remover
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -824,7 +1069,7 @@ export default function App() {
           <strong>Contas reais:</strong> os dados vivem no Supabase, na Europa, com regras de
           segurança por utilizador. O cliente só vê os seus cartões, o negócio só vê os seus
           clientes. O negócio lê o QR do cliente pela câmara, com leitura local no aparelho,
-          e mostra o seu QR de adesão na montra. Nesta fase os QR guardam códigos legíveis,
+          e mostra o seu QR de adesão na montra. O cliente pode apagar um cartão e o negócio pode criar códigos promocionais além do principal. Nesta fase os QR guardam códigos legíveis,
           a assinatura rotativa contra fraude entra numa fase seguinte.
         </p>
         <div className="rodape-gigante" aria-hidden="true">SELO DIGITAL</div>

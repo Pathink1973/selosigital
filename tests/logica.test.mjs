@@ -119,3 +119,20 @@ assert.equal(extrairCodigoCliente('LABBUGUER-PROMO'), null, 'codigo do negocio n
 assert.equal(extrairCodigoCliente('https://exemplo.pt/'), null);
 assert.equal(extrairCodigoCliente(''), null);
 console.log('QR de adesao e leitura do QR do cliente: OK');
+
+// Codigo promocional: mesmas regras de formato do codigo principal.
+function validarCodigoPromocional(codigo) {
+  const n = normalizarCodigoNegocio(codigo);
+  if (!n) return 'vazio';
+  if (n.length < 6 || n.length > 24) return 'tamanho';
+  if (!/^[A-Z0-9-]+$/.test(n)) return 'formato';
+  if (n.startsWith('-') || n.endsWith('-')) return 'hifen';
+  return null;
+}
+assert.equal(validarCodigoPromocional('NATAL2026'), null);
+assert.equal(validarCodigoPromocional(' lab-natal '), null);
+assert.ok(validarCodigoPromocional('ABC'));
+assert.ok(validarCodigoPromocional('CODIGO_PROMO!'));
+assert.ok(validarCodigoPromocional('PROMO-'));
+assert.equal(extrairCodigoNegocio(linkAdesao('NATAL2026', 'https://selo-digital-beta.vercel.app')), 'NATAL2026');
+console.log('Codigo promocional e QR de adesao promocional: OK');

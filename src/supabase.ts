@@ -43,3 +43,11 @@ export interface CardWithBusiness extends Card {
 export interface CardWithCustomer extends Card {
   customers: { display_name: string; code: string } | null;
 }
+
+export interface PromoCode {
+  id: string;
+  business_id: string;
+  code: string;
+  active: boolean;
+  created_at: string;
+}
