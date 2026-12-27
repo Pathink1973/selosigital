@@ -368,6 +368,10 @@ h3 { margin: 0 0 14px; }
 .ficha-historico-linha { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; border: 1px solid var(--linha); border-radius: 18px; padding: 14px 16px; background: var(--cartao-claro); line-height: 1.45; }
 .ficha-historico-linha span { color: var(--suave); font-weight: 600; }
 .ficha-mais { margin: 14px 0 0; color: var(--suave); line-height: 1.5; }
+.ficha-apagar { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--linha); }
+.ficha-apagar .confirmacao { margin-top: 0; }
+.ficha-apagar .acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.ficha-apagar .acoes .botao { min-height: 44px; }
 @media (max-width: 620px) {
   .ficha-historico-linha { display: grid; gap: 2px; }
 }

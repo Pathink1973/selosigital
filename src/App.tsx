@@ -196,6 +196,7 @@ export default function App() {
   const [resultadoResgate, setResultadoResgate] = useState<ResultadoCodigoResgate | null>(null);
   const [confirmacaoResgate, setConfirmacaoResgate] = useState<string | null>(null);
   const [clienteDetalheId, setClienteDetalheId] = useState<string | null>(null);
+  const [confirmarApagarCliente, setConfirmarApagarCliente] = useState(false);
 
   // Formulario de conta
   const [modoConta, setModoConta] = useState<'entrar' | 'criar' | 'recuperar' | 'nova-passe'>(() => {
@@ -804,6 +805,28 @@ export default function App() {
     await carregarPainel(cliente, null);
   };
 
+  const apagarClienteNegocio = async (cartao: CardWithCustomer) => {
+    if (!negocio) return;
+    const nomeCliente = cartao.customers?.display_name || 'Cliente';
+    setOcupado(true);
+    const { error: erroEventos } = await supabase.from('stamp_events')
+      .delete().eq('card_id', cartao.id);
+    if (erroEventos) {
+      setOcupado(false);
+      return dizer('Não foi possível apagar este cliente. Tenta outra vez daqui a pouco.', 'erro');
+    }
+    const { data, error } = await supabase.from('cards')
+      .delete().eq('id', cartao.id).eq('business_id', negocio.id).select('id');
+    setOcupado(false);
+    if (error || !data || data.length === 0) {
+      return dizer('Não foi possível apagar este cliente. Tenta outra vez daqui a pouco.', 'erro');
+    }
+    setConfirmarApagarCliente(false);
+    setClienteDetalheId(null);
+    dizer(`${nomeCliente} apagado deste negócio. A conta do cliente continua ativa e ele pode aderir outra vez do zero.`, 'ok');
+    await carregarPainel(null, negocio);
+  };
+
   const adicionarCodigoPromo = async () => {
     if (!negocio) return;
     const codigo = normalizarCodigoNegocio(novoCodigoPromo);
@@ -1236,7 +1259,7 @@ export default function App() {
           {cartaoDetalhe && detalheCliente ? (
             <div className="painel ficha-cliente">
               <button className="botao secundario pequeno ficha-voltar" type="button"
-                onClick={() => setClienteDetalheId(null)}>
+                onClick={() => { setClienteDetalheId(null); setConfirmarApagarCliente(false); }}>
                 ← Voltar aos clientes
               </button>
               <h3>{cartaoDetalhe.customers?.display_name || 'Cliente'}</h3>
@@ -1297,6 +1320,36 @@ export default function App() {
                   )}
                 </>
               )}
+              <div className="ficha-apagar">
+                {confirmarApagarCliente ? (
+                  <div className="confirmacao" role="alertdialog"
+                    aria-label={`Confirmar apagar ${cartaoDetalhe.customers?.display_name || 'cliente'}`}>
+                    <p>
+                      Apagar <strong>{cartaoDetalhe.customers?.display_name || 'este cliente'}</strong> deste
+                      negócio? O cartão, os {cartaoDetalhe.stamps} {cartaoDetalhe.stamps === 1 ? 'selo' : 'selos'}
+                      {cartaoDetalhe.rewards_ready > 0
+                        ? `, ${cartaoDetalhe.rewards_ready} ${cartaoDetalhe.rewards_ready === 1 ? 'prémio pronto' : 'prémios prontos'}`
+                        : ''} e o histórico perdem-se. A conta do cliente não é apagada e ele
+                      pode aderir outra vez do zero quando quiser.
+                    </p>
+                    <div className="acoes">
+                      <button className="botao perigo pequeno" type="button" disabled={ocupado}
+                        onClick={() => void apagarClienteNegocio(cartaoDetalhe)}>
+                        Sim, apagar cliente
+                      </button>
+                      <button className="botao secundario pequeno" type="button" disabled={ocupado}
+                        onClick={() => setConfirmarApagarCliente(false)}>
+                        Manter cliente
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="botao-apagar" type="button" disabled={ocupado}
+                    onClick={() => setConfirmarApagarCliente(true)}>
+                    Apagar cliente
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
           <>
