@@ -113,6 +113,54 @@ export function somarSelo(stamps: number, rewardsReady: number, stampsNeeded: nu
   return { stamps: novos, rewards_ready: rewardsReady, completou: false };
 }
 
+// Procura na lista de negocios, sem acentos nem maiusculas.
+export function normalizarTextoProcura(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+export interface NegocioProcuravel {
+  id: string;
+  name: string;
+  category: string;
+}
+
+export function negocioCorrespondeProcura(negocio: NegocioProcuravel, procura: string): boolean {
+  const termo = normalizarTextoProcura(procura);
+  if (!termo) return true;
+  const texto = normalizarTextoProcura(`${negocio.name} ${negocio.category}`);
+  return termo.split(/\s+/).every((parte) => texto.includes(parte));
+}
+
+// Negocios ja aderidos primeiro, ordem original dentro de cada grupo.
+export function ordenarNegocios<T extends NegocioProcuravel>(negocios: T[], idsComCartao: Set<string>): T[] {
+  return [...negocios].sort((a, b) => Number(idsComCartao.has(b.id)) - Number(idsComCartao.has(a.id)));
+}
+
+export interface ConfirmacaoSelo {
+  titulo: string;
+  detalhe: string;
+}
+
+// Texto da confirmacao que o negocio ve logo depois de somar um selo.
+export function textoConfirmacaoSelo(
+  nomeCliente: string,
+  estado: EstadoSelos,
+  stampsNeeded: number,
+  premio: string,
+): ConfirmacaoSelo {
+  if (estado.completou) {
+    return {
+      titulo: '✓ Adicionado. Cartão completo',
+      detalhe: `${nomeCliente} já pode reclamar a oferta: ${premio}. Novo cartão a 0 de ${stampsNeeded} selos.`,
+    };
+  }
+  const faltam = stampsNeeded - estado.stamps;
+  return {
+    titulo: '✓ Adicionado',
+    detalhe: `${nomeCliente} tem agora ${estado.stamps} de ${stampsNeeded} selos. ${faltam === 1 ? 'Falta 1 selo' : `Faltam ${faltam} selos`} para a oferta.`,
+  };
+}
+
 export function validarEmail(email: string): string | null {
   const limpo = email.trim().toLowerCase();
   if (!limpo) return 'Escreve o teu email.';

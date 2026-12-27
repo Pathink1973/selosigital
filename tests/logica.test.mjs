@@ -150,3 +150,51 @@ assert.ok(validarEmail('ana@email'));
 assert.ok(validarEmail('ana email.pt'));
 assert.ok(validarEmail(''));
 console.log('Validacao de email da entrada: OK');
+
+// Procura e ordem da lista de negocios: aderidos primeiro, sem acentos.
+function normalizarTextoProcura(texto) {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+function negocioCorrespondeProcura(negocio, procura) {
+  const termo = normalizarTextoProcura(procura);
+  if (!termo) return true;
+  const texto = normalizarTextoProcura(`${negocio.name} ${negocio.category}`);
+  return termo.split(/\s+/).every((parte) => texto.includes(parte));
+}
+function ordenarNegocios(negocios, idsComCartao) {
+  return [...negocios].sort((a, b) => Number(idsComCartao.has(b.id)) - Number(idsComCartao.has(a.id)));
+}
+const lista = [
+  { id: '1', name: 'Padaria Trigo', category: 'Padaria' },
+  { id: '2', name: 'Café da Praça', category: 'Café de bairro' },
+  { id: '3', name: 'Lab Burguer', category: 'Hamburgueria' },
+];
+assert.equal(negocioCorrespondeProcura(lista[1], 'cafe praca'), true);
+assert.equal(negocioCorrespondeProcura(lista[2], 'hamburgueria'), true);
+assert.equal(negocioCorrespondeProcura(lista[0], 'cafe'), false);
+assert.equal(negocioCorrespondeProcura(lista[0], ''), true);
+assert.deepEqual(ordenarNegocios(lista, new Set(['3'])).map((n) => n.id), ['3', '1', '2']);
+assert.deepEqual(ordenarNegocios(lista, new Set()).map((n) => n.id), ['1', '2', '3']);
+console.log('Procura e ordem da lista de negocios: OK');
+
+// Confirmacao de selo somado, normal e com cartao completo.
+function textoConfirmacaoSelo(nomeCliente, estado, stampsNeeded, premio) {
+  if (estado.completou) {
+    return {
+      titulo: '✓ Adicionado. Cartão completo',
+      detalhe: `${nomeCliente} já pode reclamar a oferta: ${premio}. Novo cartão a 0 de ${stampsNeeded} selos.`,
+    };
+  }
+  const faltam = stampsNeeded - estado.stamps;
+  return {
+    titulo: '✓ Adicionado',
+    detalhe: `${nomeCliente} tem agora ${estado.stamps} de ${stampsNeeded} selos. ${faltam === 1 ? 'Falta 1 selo' : `Faltam ${faltam} selos`} para a oferta.`,
+  };
+}
+assert.equal(textoConfirmacaoSelo('Ana', { stamps: 9, rewards_ready: 0, completou: false }, 10, 'Um café grátis').titulo, '✓ Adicionado');
+assert.match(textoConfirmacaoSelo('Ana', { stamps: 9, rewards_ready: 0, completou: false }, 10, 'Um café grátis').detalhe, /Falta 1 selo/);
+const completo = textoConfirmacaoSelo('Ana', somarSelo(9, 0, 10), 10, 'Um hambúrguer grátis');
+assert.equal(completo.titulo, '✓ Adicionado. Cartão completo');
+assert.match(completo.detalhe, /já pode reclamar a oferta: Um hambúrguer grátis/);
+assert.match(completo.detalhe, /0 de 10 selos/);
+console.log('Confirmacao Adicionado e cartao completo: OK');

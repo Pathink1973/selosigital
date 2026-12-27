@@ -11,16 +11,6 @@ interface Props {
 
 type Estado = 'explicacao' | 'a-ler' | 'erro';
 
-function dentroDeOutraApp(): boolean {
-  const ua = navigator.userAgent || '';
-  const instalado = window.matchMedia('(display-mode: standalone)').matches
-    || (navigator as unknown as { standalone?: boolean }).standalone === true;
-  if (instalado) return false;
-  if (/Instagram|FBAN|FBAV|FB_IAB|CriOS|FxiOS|EdgiOS|MicroMessenger/i.test(ua)) return true;
-  if (/iPhone|iPad|iPod/i.test(ua)) return !/Safari\//i.test(ua);
-  return false;
-}
-
 interface DetetorNativo {
   detect: (fonte: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
 }
@@ -28,11 +18,11 @@ interface DetetorNativo {
 export default function LeitorQR({ onCodigo, onCancelar }: Props) {
   const [estado, setEstado] = useState<Estado>('explicacao');
   const [erro, setErro] = useState('');
+  const [detalheErro, setDetalheErro] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const terminadoRef = useRef(false);
-  const emApp = dentroDeOutraApp();
 
   const parar = () => {
     cancelAnimationFrame(rafRef.current);
@@ -52,15 +42,16 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
     onCodigo(texto);
   };
 
-  const falhar = (mensagem: string) => {
+  const falhar = (mensagem: string, detalhe = '') => {
     parar();
     setErro(mensagem);
+    setDetalheErro(detalhe);
     setEstado('erro');
   };
 
   const comecar = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      falhar('Este navegador não permite usar a câmara aqui. Usa a fotografia do QR ou escreve o código do cliente à mão.');
+      falhar('Não conseguimos abrir a câmara aqui. Podes tirar uma fotografia do QR ou escrever o código do cliente.');
       return;
     }
     const pedido = navigator.mediaDevices.getUserMedia({
@@ -80,13 +71,14 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
     } catch (e) {
       const nome = e instanceof DOMException ? e.name : '';
       if (nome === 'NotAllowedError' || nome === 'SecurityError') {
-        falhar(emApp
-          ? 'A câmara foi recusada sem pedido nenhum. Isto acontece dentro do navegador de outra app. Abre selo-digital-beta.vercel.app no Safari, ou usa a fotografia do QR aqui em baixo.'
-          : 'A câmara foi recusada. No iPhone: Definições, Apps, Safari, Câmara, escolhe Permitir ou Perguntar. Depois volta aqui e tenta outra vez. Também podes usar a fotografia do QR ou escrever o código à mão.');
+        falhar(
+          'Não conseguimos abrir a câmara aqui. Podes tirar uma fotografia do QR ou escrever o código do cliente.',
+          'Se quiseres tentar outra vez, confirma a permissão da câmara nas Definições do iPhone, para esta app ou para o Safari.',
+        );
       } else if (nome === 'NotFoundError' || nome === 'OverconstrainedError') {
-        falhar('Não encontrámos uma câmara neste aparelho. Escreve o código do cliente à mão.');
+        falhar('Não encontrámos uma câmara neste aparelho. Podes escrever o código do cliente.');
       } else {
-        falhar('Não foi possível abrir a câmara. Tenta outra vez, ou escreve o código do cliente à mão.');
+        falhar('Não conseguimos abrir a câmara aqui. Podes tirar uma fotografia do QR ou escrever o código do cliente.');
       }
       return;
     }
@@ -96,13 +88,13 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
     }
     streamRef.current = stream;
     const video = videoRef.current;
-    if (!video) { falhar('Não foi possível mostrar a câmara. Escreve o código do cliente à mão.'); return; }
+    if (!video) { falhar('Não conseguimos abrir a câmara aqui. Podes tirar uma fotografia do QR ou escrever o código do cliente.'); return; }
     video.srcObject = stream;
     video.muted = true;
     try {
       await video.play();
     } catch {
-      falhar('Não foi possível mostrar a câmara. Escreve o código do cliente à mão.');
+      falhar('Não conseguimos abrir a câmara aqui. Podes tirar uma fotografia do QR ou escrever o código do cliente.');
       return;
     }
 
@@ -177,12 +169,12 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
           const resultado = jsQR(dados.data, largura, altura, { inversionAttempts: 'attemptBoth' });
           if (resultado?.data) { concluir(resultado.data); return; }
         }
-        falhar('Não conseguimos ler um QR nessa fotografia. Tira outra mais perto e com boa luz, ou escreve o código do cliente à mão.');
+        falhar('Não conseguimos ler um QR nessa fotografia. Tira outra mais perto e com boa luz, ou escreve o código do cliente.');
       } finally {
         URL.revokeObjectURL(url);
       }
     } catch {
-      falhar('Não conseguimos abrir essa fotografia. Tenta outra, ou escreve o código do cliente à mão.');
+      falhar('Não conseguimos abrir essa fotografia. Tenta outra, ou escreve o código do cliente.');
     }
   };
 
@@ -205,17 +197,8 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
       {estado === 'explicacao' && (
         <>
           <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
-            A app vai pedir permissão para usar a câmara só para ler o QR do cliente.
-            A leitura é feita neste aparelho, nenhuma imagem é enviada para servidor nenhum.
-            Aponta a câmara ao QR que o cliente mostra.
+            Aponta a câmara ao QR que o cliente mostra. A leitura fica neste aparelho.
           </p>
-          {emApp && (
-            <p className="aviso info" role="note">
-              Estás dentro do navegador de outra app, que pode bloquear a câmara.
-              Se recusar, abre selo-digital-beta.vercel.app no Safari e instala no ecrã principal:
-              Partilhar, Adicionar ao ecrã principal. Ou usa já a fotografia do QR.
-            </p>
-          )}
           <div className="acoes">
             <button className="botao laranja" type="button" onClick={comecar}>Abrir câmara e ler</button>
             {botaoFoto}
@@ -237,7 +220,10 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
       )}
       {estado === 'erro' && (
         <>
-          <p className="aviso erro" role="alert">{erro}</p>
+          <div className="aviso erro" role="alert">
+            <p style={{ margin: 0 }}>{erro}</p>
+            {detalheErro && <p className="erro-detalhe">{detalheErro}</p>}
+          </div>
           <div className="acoes">
             {botaoFoto}
             <button className="botao secundario" type="button" onClick={() => { terminadoRef.current = false; setEstado('explicacao'); }}>

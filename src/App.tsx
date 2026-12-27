@@ -9,7 +9,7 @@ import {
   CardWithCustomer,
   PromoCode,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, ordenarNegocios, resolverTema, somarSelo, textoConfirmacaoSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -20,24 +20,101 @@ const CATEGORIAS = ['Café de bairro', 'Barbearia', 'Restaurante', 'Hamburgueria
 
 interface Mensagem { texto: string; tipo: 'ok' | 'erro' | 'info' }
 
+function IconeTaca({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+      <path d="M7 4h10v6a5 5 0 0 1-10 0V4z" />
+      <path d="M7 6H4a1 1 0 0 0-1 1c0 2.2 1.8 4 4 4" />
+      <path d="M17 6h3a1 1 0 0 1 1 1c0 2.2-1.8 4-4 4" />
+    </svg>
+  );
+}
+
 function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: number; premios: number }) {
   const total = negocio.stamps_needed;
   const mostrados = Math.min(selos, total);
+  const premioPronto = premios > 0;
   return (
     <div className="cartao-selos">
       <div className="negocio">{negocio.name}</div>
       <div className="recompensa">{total} selos valem: {negocio.reward.toLowerCase()}</div>
-      <div className="selos" aria-label={`${selos} de ${total} selos`}>
-        {Array.from({ length: total }, (_, i) => (
-          <div key={i} className={i < mostrados ? 'selo cheio' : 'selo'}>{i < mostrados ? '✓' : i + 1}</div>
-        ))}
+      {premioPronto && (
+        <div className="faixa-premio" role="status">
+          <IconeTaca className="faixa-premio-taca" />
+          <div>
+            <strong>Já podes reclamar a tua oferta</strong>
+            <span>
+              {negocio.reward}
+              {premios > 1 ? ` (${premios} prémios prontos)` : ''}. Mostra o teu QR na caixa e pede o resgate.
+            </span>
+          </div>
+        </div>
+      )}
+      <div
+        className="selos"
+        style={{ gridTemplateColumns: `repeat(${Math.min(total, 5)}, 1fr)` }}
+        aria-label={premioPronto
+          ? `Prémio pronto para reclamar. Novo cartão com ${selos} de ${total} selos`
+          : `${selos} de ${total} selos`}
+      >
+        {Array.from({ length: total }, (_, i) => {
+          const ultimo = i === total - 1;
+          if (ultimo) {
+            return (
+              <div
+                key={i}
+                className={premioPronto || i < mostrados ? 'selo taca taca-pronta' : 'selo taca'}
+                title={premioPronto ? 'Prémio pronto para reclamar' : 'Último selo, a oferta'}
+              >
+                <IconeTaca className="selo-taca-icone" />
+              </div>
+            );
+          }
+          return (
+            <div key={i} className={i < mostrados ? 'selo cheio' : 'selo'}>{i < mostrados ? '✓' : i + 1}</div>
+          );
+        })}
       </div>
       <div className="progresso">
-        {premios > 0
-          ? `${premios} ${premios === 1 ? 'prémio pronto' : 'prémios prontos'} para resgatar.`
+        {premioPronto
+          ? selos === 0
+            ? 'Novo cartão a começar. O primeiro selo está à espera.'
+            : `Novo cartão: faltam ${total - selos} ${total - selos === 1 ? 'selo' : 'selos'} para a próxima oferta.`
           : selos === 0
             ? 'Cartão novo. O primeiro selo está à espera.'
             : `Faltam ${total - selos} ${total - selos === 1 ? 'selo' : 'selos'}.`}
+      </div>
+    </div>
+  );
+}
+
+function ConfirmacaoApagarCartao({ cartao, ocupado, onConfirmar, onCancelar }: {
+  cartao: CardWithBusiness;
+  ocupado: boolean;
+  onConfirmar: () => void;
+  onCancelar: () => void;
+}) {
+  const nomeNegocio = cartao.businesses?.name || 'negócio';
+  return (
+    <div className="confirmacao" role="alertdialog" aria-label={`Confirmar apagar cartão do ${nomeNegocio}`}>
+      <p>
+        Apagar o cartão do <strong>{nomeNegocio}</strong>? Perdes os{' '}
+        {cartao.stamps} {cartao.stamps === 1 ? 'selo' : 'selos'}
+        {cartao.rewards_ready > 0
+          ? ` e ${cartao.rewards_ready} ${cartao.rewards_ready === 1 ? 'prémio pronto' : 'prémios prontos'}`
+          : ''} deste negócio. A tua conta não é apagada e podes aderir
+        outra vez a zero quando quiseres.
+      </p>
+      <div className="acoes">
+        <button className="botao perigo pequeno" disabled={ocupado} onClick={onConfirmar}>
+          Sim, apagar cartão
+        </button>
+        <button className="botao secundario pequeno" disabled={ocupado} onClick={onCancelar}>
+          Manter cartão
+        </button>
       </div>
     </div>
   );
@@ -90,6 +167,9 @@ export default function App() {
   const [novoCodigoPromo, setNovoCodigoPromo] = useState('');
   const [codigoQR, setCodigoQR] = useState('');
   const [cartaoParaApagar, setCartaoParaApagar] = useState<string | null>(null);
+  const [cartaoParaApagarLista, setCartaoParaApagarLista] = useState<string | null>(null);
+  const [procuraNegocios, setProcuraNegocios] = useState('');
+  const [confirmacaoVisita, setConfirmacaoVisita] = useState<ConfirmacaoSelo | null>(null);
   const [codigoParaRemover, setCodigoParaRemover] = useState<string | null>(null);
 
   // Formulario de conta
@@ -482,6 +562,8 @@ export default function App() {
     if (error) return dizer('Não foi possível registar o selo.', 'erro');
     await supabase.from('stamp_events').insert({ card_id: cartao.id, kind: 'stamp' });
     const nomeCliente = cartao.customers?.display_name || 'Cliente';
+    setConfirmacaoVisita(textoConfirmacaoSelo(nomeCliente, seguinte, negocio.stamps_needed, negocio.reward));
+    try { navigator.vibrate?.(60); } catch { /* sem vibracao neste aparelho */ }
     dizer(
       seguinte.completou
         ? `Cartão completo. ${nomeCliente} ganhou: ${negocio.reward}. Tem ${seguinte.rewards_ready} prémio(s) pronto(s) e o cartão voltou a 0 de ${negocio.stamps_needed} selos.`
@@ -493,6 +575,7 @@ export default function App() {
 
   const registarVisita = async (codigoBruto?: string) => {
     if (!negocio) return;
+    setConfirmacaoVisita(null);
     const codigo = (codigoBruto ?? codigoVisita).trim().toUpperCase();
     if (codigo.length < 6) return dizer('Escreve o código completo do cliente.', 'erro');
     setOcupado(true);
@@ -595,6 +678,7 @@ export default function App() {
       .delete().eq('id', cartao.id).select('id');
     setOcupado(false);
     setCartaoParaApagar(null);
+    setCartaoParaApagarLista(null);
     if (error || !data || data.length === 0) {
       return dizer('Não foi possível apagar este cartão. Tenta outra vez daqui a pouco.', 'erro');
     }
@@ -664,6 +748,11 @@ export default function App() {
   const irParaPainel = () => setVista(utilizador ? 'painel' : 'conta');
   const rotuloPainel = negocio ? 'Negócio' : 'O meu cartão';
   const idsComCartao = new Set(meusCartoes.map((c) => c.business_id));
+  const cartaoPorNegocio = new Map(meusCartoes.map((c) => [c.business_id, c]));
+  const negociosVisiveis = ordenarNegocios(
+    negocios.filter((neg) => negocioCorrespondeProcura(neg, procuraNegocios)),
+    idsComCartao,
+  );
 
   return (
     <div className="pagina">
@@ -866,30 +955,13 @@ export default function App() {
               {meusCartoes.map((cartao) => cartao.businesses && (
                 <div className="painel" key={cartao.id}>
                   <CartaoSelos negocio={cartao.businesses} selos={cartao.stamps} premios={cartao.rewards_ready} />
-                  {cartao.rewards_ready > 0 && (
-                    <p style={{ lineHeight: 1.55 }}>
-                      Mostra o teu QR na caixa e pede o resgate: <strong>{cartao.businesses.reward}</strong>.
-                    </p>
-                  )}
                   {cartaoParaApagar === cartao.id ? (
-                    <div className="confirmacao" role="alertdialog" aria-label={`Confirmar apagar cartão do ${cartao.businesses.name}`}>
-                      <p>
-                        Apagar o cartão do <strong>{cartao.businesses.name}</strong>? Perdes os{' '}
-                        {cartao.stamps} {cartao.stamps === 1 ? 'selo' : 'selos'}
-                        {cartao.rewards_ready > 0
-                          ? ` e ${cartao.rewards_ready} ${cartao.rewards_ready === 1 ? 'prémio pronto' : 'prémios prontos'}`
-                          : ''} deste negócio. A tua conta não é apagada e podes aderir
-                        outra vez a zero quando quiseres.
-                      </p>
-                      <div className="acoes">
-                        <button className="botao perigo pequeno" disabled={ocupado} onClick={() => void apagarCartao(cartao)}>
-                          Sim, apagar cartão
-                        </button>
-                        <button className="botao secundario pequeno" disabled={ocupado} onClick={() => setCartaoParaApagar(null)}>
-                          Manter cartão
-                        </button>
-                      </div>
-                    </div>
+                    <ConfirmacaoApagarCartao
+                      cartao={cartao}
+                      ocupado={ocupado}
+                      onConfirmar={() => void apagarCartao(cartao)}
+                      onCancelar={() => setCartaoParaApagar(null)}
+                    />
                   ) : (
                     <button className="botao-apagar" type="button" onClick={() => setCartaoParaApagar(cartao.id)}>
                       Apagar cartão
@@ -911,23 +983,64 @@ export default function App() {
               </div>
               <div className="painel">
                 <h3>Negócios com cartão de selos</h3>
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  Os negócios onde já tens cartão aparecem primeiro. Podes apagar um cartão
+                  aqui mesmo, sem sair desta lista.
+                </p>
+                <label className="campo procura-negocios"><span>Procurar negócio</span>
+                  <input value={procuraNegocios} onChange={(e) => setProcuraNegocios(e.target.value)}
+                    placeholder="Nome ou categoria, por exemplo café" type="search" />
+                </label>
                 {negocios.length === 0 && (
                   <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
                     Ainda não há negócios registados. Volta daqui a pouco.
                   </p>
                 )}
+                {negocios.length > 0 && negociosVisiveis.length === 0 && (
+                  <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                    Nenhum negócio corresponde a essa procura. Tenta outro nome ou categoria.
+                  </p>
+                )}
                 <div className="lista-clientes">
-                  {negocios.map((neg) => (
-                    <div className="cliente-linha" key={neg.id}>
-                      <div className="info">
-                        <strong>{neg.name}</strong>
-                        <div>{neg.category} · {neg.stamps_needed} selos valem: {neg.reward.toLowerCase()}</div>
+                  {negociosVisiveis.map((neg) => {
+                    const cartao = cartaoPorNegocio.get(neg.id);
+                    return (
+                      <div className="cliente-linha" key={neg.id}>
+                        <div className="info">
+                          <strong>{neg.name}</strong>
+                          <div>{neg.category} · {neg.stamps_needed} selos valem: {neg.reward.toLowerCase()}</div>
+                          {cartao && (
+                            <div>
+                              {cartao.rewards_ready > 0
+                                ? 'Prémio pronto para reclamar. '
+                                : ''}{cartao.stamps} de {neg.stamps_needed} selos no teu cartão.
+                            </div>
+                          )}
+                          {cartao && cartaoParaApagarLista === cartao.id && (
+                            <ConfirmacaoApagarCartao
+                              cartao={cartao}
+                              ocupado={ocupado}
+                              onConfirmar={() => void apagarCartao(cartao)}
+                              onCancelar={() => setCartaoParaApagarLista(null)}
+                            />
+                          )}
+                        </div>
+                        {cartao ? (
+                          <div className="linha-acoes">
+                            <span className="insignia">Já tens cartão</span>
+                            {cartaoParaApagarLista !== cartao.id && (
+                              <button className="botao-apagar" type="button" disabled={ocupado}
+                                onClick={() => setCartaoParaApagarLista(cartao.id)}>
+                                Apagar cartão
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <button className="botao pequeno" disabled={ocupado} onClick={() => aderir(neg)}>Aderir</button>
+                        )}
                       </div>
-                      {idsComCartao.has(neg.id)
-                        ? <span className="insignia">Já tens cartão</span>
-                        : <button className="botao pequeno" disabled={ocupado} onClick={() => aderir(neg)}>Aderir</button>}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -985,12 +1098,21 @@ export default function App() {
             </div>
             <div className="painel">
               <h3>Registar visita</h3>
+              <div aria-live="polite">
+                {confirmacaoVisita && (
+                  <div className="confirmacao-visita" role="status">
+                    <strong>{confirmacaoVisita.titulo}</strong>
+                    <span>{confirmacaoVisita.detalhe}</span>
+                  </div>
+                )}
+              </div>
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
                 Lê o QR que o cliente mostra, ou escreve o código dele à mão. O cliente
                 precisa de ter aderido ao teu cartão na app.
               </p>
               {!leitorAberto && (
-                <button className="botao laranja" type="button" disabled={ocupado} onClick={() => setLeitorAberto(true)}>
+                <button className="botao laranja" type="button" disabled={ocupado}
+                  onClick={() => { setConfirmacaoVisita(null); setLeitorAberto(true); }}>
                   Ler QR do cliente
                 </button>
               )}
@@ -998,7 +1120,7 @@ export default function App() {
                 <LeitorQR onCodigo={aoLerQRCliente} onCancelar={() => setLeitorAberto(false)} />
               )}
               <label className="campo" style={{ marginTop: 18 }}><span>Código do cliente, escrito à mão</span>
-                <input value={codigoVisita} onChange={(e) => setCodigoVisita(e.target.value)}
+                <input value={codigoVisita} onChange={(e) => { setConfirmacaoVisita(null); setCodigoVisita(e.target.value); }}
                   placeholder="Exemplo: SELOS-MARIA-4821" autoCapitalize="characters" />
               </label>
               <button className="botao" disabled={ocupado} onClick={() => void registarVisita()}>Somar um selo</button>
@@ -1143,6 +1265,12 @@ export default function App() {
 
           <div className="painel">
             <h3>Clientes com cartão</h3>
+            {confirmacaoVisita && (
+              <div className="confirmacao-visita" aria-hidden="true">
+                <strong>{confirmacaoVisita.titulo}</strong>
+                <span>{confirmacaoVisita.detalhe}</span>
+              </div>
+            )}
             {clientesNegocio.length === 0 && (
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
                 Ainda nenhum cliente aderiu. Partilha a app na caixa e os cartões aparecem aqui.

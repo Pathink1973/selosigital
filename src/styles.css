@@ -266,3 +266,18 @@ h3 { margin: 0 0 14px; }
 .seletor-codigo button { min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--linha); background: var(--cartao-claro); color: var(--texto); font-weight: 800; word-break: break-all; }
 .seletor-codigo button.ativo { background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro)); border: 0; color: #fff; }
 .cliente-linha .info { min-width: 0; flex: 1 1 220px; }
+
+/* Taca no ultimo selo, faixa de premio, procura e confirmacao de visita */
+.selo.taca { border-style: solid; border-color: rgba(255, 255, 255, .85); color: #fff; background: rgba(255, 255, 255, .14); }
+.selo-taca-icone { width: 58%; height: 58%; }
+.selo.taca-pronta { background: #fff; border-color: #fff; color: #9a3412; box-shadow: 0 0 0 4px rgba(255, 255, 255, .35), 0 10px 24px rgba(124, 45, 18, .35); }
+.faixa-premio { display: flex; gap: 14px; align-items: center; margin: 16px 0 4px; padding: 16px; border-radius: 20px; background: #fff; color: #7c2d12; box-shadow: 0 14px 30px rgba(124, 45, 18, .28); }
+.faixa-premio strong { display: block; font-size: 1.08rem; line-height: 1.3; }
+.faixa-premio span { display: block; margin-top: 3px; line-height: 1.45; color: #9a3412; font-weight: 600; }
+.faixa-premio-taca { width: 38px; height: 38px; flex: none; color: #ea580c; }
+.procura-negocios { margin-top: 18px; }
+.linha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.confirmacao-visita { display: grid; gap: 4px; margin: 14px 0 18px; padding: 18px; border-radius: 20px; background: var(--ok-fundo); color: var(--ok-texto); border: 1px solid var(--verde); }
+.confirmacao-visita strong { font-size: 1.35rem; letter-spacing: -.01em; }
+.confirmacao-visita span { line-height: 1.5; font-weight: 600; }
+.erro-detalhe { margin: 8px 0 0; font-size: .9rem; font-weight: 600; opacity: .85; line-height: 1.5; }
