@@ -133,7 +133,7 @@ function CartaoDemoVista({ cartao, expandido, qrDemo }: { cartao: CartaoDemo; ex
       <div className="demo-frente-baixo">
         <span className="demo-coluna">
           <small>CLIENTE</small>
-          <b>INÊS COSTA</b>
+          <b>LUÍS COSTA</b>
         </span>
         <span className="demo-coluna">
           <small>FALTAM {faltam} PARA</small>
