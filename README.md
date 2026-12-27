@@ -2,7 +2,7 @@
 
 Cartão de fidelidade digital para negócios locais portugueses, sem Apple Wallet nem Google Wallet, com contas reais e dados no Supabase.
 
-O negócio cria a conta, o cartão de selos e o seu próprio código de negócio, o cliente cria a conta, adere ao cartão pelo código ou pela lista de negócios, mostra o QR em cada visita e soma selos até ao prémio. Ao completar o cartão, soma um prémio pronto e os selos voltam a zero. O cliente com oferta pronta gera um código de resgate de 8 dígitos, válido 10 minutos e de uso único, e o negócio valida e confirma a entrega no painel. O painel do negócio mostra ainda a análise real: clientes, selos dados, ofertas resgatadas, ofertas prontas, gráfico dos últimos 14 dias e quantas vezes cada cliente voltou.
+O negócio cria a conta, o cartão de selos e o seu próprio código de negócio, o cliente cria a conta, adere ao cartão pelo código ou pela lista de negócios, mostra o QR em cada visita e soma selos até ao prémio. Ao completar o cartão, soma um prémio pronto e os selos voltam a zero. O cliente com oferta pronta gera um código de resgate de 8 dígitos, válido 10 minutos e de uso único, e o negócio valida e confirma a entrega no painel. O painel do negócio mostra ainda a análise real: clientes, selos dados, ofertas resgatadas, ofertas prontas, gráfico dos últimos 14 dias e quantas vezes cada cliente voltou. Ao tocar no nome de um cliente abre a ficha dele, com visitas, selos, ofertas, média de dias entre visitas, gráfico próprio dos últimos 14 dias e histórico recente.
 
 Publicado em https://selo-digital-beta.vercel.app
 

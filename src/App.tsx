@@ -12,7 +12,7 @@ import {
   CodigoResgateGerado,
   ResultadoCodigoResgate,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, formatarCodigoResgate, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, normalizarCodigoResgate, ordenarNegocios, resolverTema, resumirAnalise, somarSelo, textoConfirmacaoSelo, textoTempoRestante, textoUltimaVisita, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, formatarCodigoResgate, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, normalizarCodigoResgate, ordenarNegocios, resolverTema, resumirAnalise, resumirDetalheCliente, somarSelo, textoConfirmacaoSelo, textoMediaVisitas, textoTempoRestante, textoUltimaVisita, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -22,6 +22,20 @@ type Papel = 'cliente' | 'negocio';
 const CATEGORIAS = ['Café de bairro', 'Barbearia', 'Restaurante', 'Hamburgueria', 'Padaria', 'Loja local', 'Outro negócio local'];
 
 interface Mensagem { texto: string; tipo: 'ok' | 'erro' | 'info' }
+
+function formatarDataLisboa(iso: string | null | undefined): string {
+  if (!iso) return 'data não registada';
+  return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long', year: 'numeric',
+  }).format(new Date(iso));
+}
+
+function formatarDataHoraLisboa(iso: string): string {
+  return new Intl.DateTimeFormat('pt-PT', {
+    timeZone: 'Europe/Lisbon', day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  }).format(new Date(iso));
+}
 
 function IconeTaca({ className }: { className?: string }) {
   return (
@@ -181,6 +195,7 @@ export default function App() {
   const [codigoResgateValidar, setCodigoResgateValidar] = useState('');
   const [resultadoResgate, setResultadoResgate] = useState<ResultadoCodigoResgate | null>(null);
   const [confirmacaoResgate, setConfirmacaoResgate] = useState<string | null>(null);
+  const [clienteDetalheId, setClienteDetalheId] = useState<string | null>(null);
 
   // Formulario de conta
   const [modoConta, setModoConta] = useState<'entrar' | 'criar' | 'recuperar' | 'nova-passe'>(() => {
@@ -284,7 +299,7 @@ export default function App() {
     if (neg) {
       const { data } = await supabase
         .from('cards')
-        .select('*, customers(display_name, code)')
+        .select('*, customers(display_name, code, created_at)')
         .eq('business_id', neg.id)
         .order('updated_at', { ascending: false });
       const cartoes = (data as CardWithCustomer[]) || [];
@@ -374,6 +389,7 @@ export default function App() {
       setCodigosResgate({});
       setResultadoResgate(null);
       setConfirmacaoResgate(null);
+      setClienteDetalheId(null);
       setACarregar(false);
       return;
     }
@@ -859,6 +875,13 @@ export default function App() {
     if (ultimaA !== ultimaB) return ultimaB.localeCompare(ultimaA);
     return b.updated_at.localeCompare(a.updated_at);
   });
+  const cartaoDetalhe = clienteDetalheId
+    ? clientesNegocio.find((cartao) => cartao.id === clienteDetalheId) || null
+    : null;
+  const detalheCliente = cartaoDetalhe ? resumirDetalheCliente(cartaoDetalhe.id, eventosNegocio) : null;
+  const maiorDiaDetalhe = detalheCliente
+    ? Math.max(1, ...detalheCliente.ultimos14Dias.map((dia) => dia.selos))
+    : 1;
   const negociosVisiveis = ordenarNegocios(
     negocios.filter((neg) => negocioCorrespondeProcura(neg, procuraNegocios)),
     idsComCartao,
@@ -1210,6 +1233,73 @@ export default function App() {
       {vista === 'painel' && utilizador && negocio && (
         <section className="seccao">
           <h2>{negocio.name}</h2>
+          {cartaoDetalhe && detalheCliente ? (
+            <div className="painel ficha-cliente">
+              <button className="botao secundario pequeno ficha-voltar" type="button"
+                onClick={() => setClienteDetalheId(null)}>
+                ← Voltar aos clientes
+              </button>
+              <h3>{cartaoDetalhe.customers?.display_name || 'Cliente'}</h3>
+              <p className="ficha-subtitulo">
+                Código <strong className="codigo">{cartaoDetalhe.customers?.code || 'não registado'}</strong>
+                {' · '}Cliente desde {formatarDataLisboa(cartaoDetalhe.customers?.created_at)}
+              </p>
+              {analiseIndisponivel ? (
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  O detalhe ainda está a ser ativado. Os cartões e os selos continuam a funcionar normalmente.
+                </p>
+              ) : (
+                <>
+                  <div className="analise-totais ficha-totais">
+                    <div className="analise-total"><strong>{detalheCliente.visitas}</strong><span>Visitas</span></div>
+                    <div className="analise-total"><strong>{cartaoDetalhe.stamps}</strong><span>Selos atuais</span></div>
+                    <div className="analise-total"><strong>{cartaoDetalhe.rewards_ready}</strong><span>Prontas a reclamar</span></div>
+                    <div className="analise-total"><strong>{detalheCliente.ofertasResgatadas}</strong><span>Ofertas resgatadas</span></div>
+                  </div>
+                  <p className="ficha-resumo">
+                    {textoUltimaVisita(detalheCliente.ultimaVisita).replace(/^última/, 'Última')}
+                    {' · '}{textoMediaVisitas(detalheCliente.mediaDiasEntreVisitas)}.
+                  </p>
+                  <p className="analise-grafico-titulo">Selos deste cliente nos últimos 14 dias</p>
+                  <div className="analise-grafico" role="img"
+                    aria-label={`Selos deste cliente nos últimos 14 dias: ${detalheCliente.ultimos14Dias.map((dia) => `dia ${dia.rotulo}, ${dia.selos}`).join('; ')}`}>
+                    {detalheCliente.ultimos14Dias.map((dia) => (
+                      <div className="analise-dia" key={dia.chave} title={`Dia ${dia.rotulo}: ${dia.selos} ${dia.selos === 1 ? 'selo' : 'selos'}`}>
+                        <span className="analise-valor">{dia.selos > 0 ? dia.selos : ''}</span>
+                        <span className="analise-barra-caixa">
+                          <span className="analise-barra" style={{ height: `${Math.max(4, (dia.selos / maiorDiaDetalhe) * 100)}%` }} />
+                        </span>
+                        <span className="analise-rotulo">{dia.rotulo}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="analise-grafico-titulo">Histórico recente</p>
+                  {detalheCliente.historico.length === 0 ? (
+                    <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                      Ainda sem visitas registadas neste cartão.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="ficha-historico">
+                        {detalheCliente.historico.map((evento, indice) => (
+                          <div className="ficha-historico-linha" key={`${evento.created_at}-${evento.kind}-${indice}`}>
+                            <strong>{evento.kind === 'redeem' ? 'Oferta resgatada' : 'Selo registado'}</strong>
+                            <span>{formatarDataHoraLisboa(evento.created_at)}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {detalheCliente.totalHistorico > detalheCliente.historico.length && (
+                        <p className="ficha-mais">
+                          A mostrar as últimas {detalheCliente.historico.length} de {detalheCliente.totalHistorico} entradas.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+          <>
           <div className="painel analise">
             <h3>Como está o teu cartão</h3>
             {analiseIndisponivel ? (
@@ -1498,7 +1588,12 @@ export default function App() {
               {clientesOrdenados.map((cartao) => (
                 <div className="cliente-linha" key={cartao.id}>
                   <div className="info">
-                    <strong>{cartao.customers?.display_name || 'Cliente'}</strong>{' '}
+                    <button className="cliente-nome" type="button"
+                      onClick={() => setClienteDetalheId(cartao.id)}
+                      aria-label={`Ver detalhe de ${cartao.customers?.display_name || 'cliente'}`}>
+                      <strong>{cartao.customers?.display_name || 'Cliente'}</strong>
+                      <span aria-hidden="true">Ver detalhe ›</span>
+                    </button>{' '}
                     {cartao.rewards_ready > 0 && <span className="insignia">Prémio pronto</span>}
                     <div>{cartao.stamps} de {negocio.stamps_needed} selos · {cartao.customers?.code}</div>
                     <div>
@@ -1519,6 +1614,8 @@ export default function App() {
               ))}
             </div>
           </div>
+          </>
+          )}
         </section>
       )}
 

@@ -279,6 +279,52 @@ export function textoUltimaVisita(iso: string | null, agora: Date = new Date()):
   return `última visita há ${dias} dias`;
 }
 
+// Detalhe de um cliente a partir dos eventos reais do seu cartao.
+export interface DetalheCliente {
+  visitas: number;
+  ofertasResgatadas: number;
+  ultimaVisita: string | null;
+  mediaDiasEntreVisitas: number | null;
+  ultimos14Dias: DiaAnalise[];
+  historico: EventoSelo[];
+  totalHistorico: number;
+}
+
+export function resumirDetalheCliente(
+  cartaoId: string,
+  eventos: EventoSelo[],
+  agora: Date = new Date(),
+): DetalheCliente {
+  const doCartao = eventos
+    .filter((evento) => evento.card_id === cartaoId && (evento.kind === 'stamp' || evento.kind === 'redeem'))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const visitasEventos = doCartao.filter((evento) => evento.kind === 'stamp');
+  const analise = resumirAnalise([{ id: cartaoId, rewards_ready: 0 }], doCartao, agora);
+  let mediaDiasEntreVisitas: number | null = null;
+  if (visitasEventos.length >= 2) {
+    const primeira = Date.parse(visitasEventos[0].created_at);
+    const ultima = Date.parse(visitasEventos[visitasEventos.length - 1].created_at);
+    mediaDiasEntreVisitas = (ultima - primeira) / 86400000 / (visitasEventos.length - 1);
+  }
+  return {
+    visitas: visitasEventos.length,
+    ofertasResgatadas: doCartao.filter((evento) => evento.kind === 'redeem').length,
+    ultimaVisita: visitasEventos.length ? visitasEventos[visitasEventos.length - 1].created_at : null,
+    mediaDiasEntreVisitas,
+    ultimos14Dias: analise.ultimos14Dias,
+    historico: [...doCartao].reverse().slice(0, 20),
+    totalHistorico: doCartao.length,
+  };
+}
+
+export function textoMediaVisitas(mediaDias: number | null): string {
+  if (mediaDias === null) return 'ainda sem média, precisa de duas visitas';
+  if (mediaDias < 1) return 'volta mais do que uma vez por dia, em média';
+  const dias = Math.round(mediaDias * 10) / 10;
+  const texto = dias.toLocaleString('pt-PT', { maximumFractionDigits: 1 });
+  return dias === 1 ? 'volta de 1 em 1 dia, em média' : `volta de ${texto} em ${texto} dias, em média`;
+}
+
 // Codigo de resgate de uso unico: 8 digitos, mostrado em dois grupos.
 export function normalizarCodigoResgate(codigo: string): string {
   return (codigo || '').replace(/\D/g, '').slice(0, 8);

@@ -50,7 +50,7 @@ export interface CardWithBusiness extends Card {
 }
 
 export interface CardWithCustomer extends Card {
-  customers: { display_name: string; code: string } | null;
+  customers: { display_name: string; code: string; created_at: string } | null;
 }
 
 export interface PromoCode {

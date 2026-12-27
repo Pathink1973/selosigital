@@ -353,3 +353,21 @@ h3 { margin: 0 0 14px; }
   .analise-barra-caixa { height: 78px; }
   .analise-valor, .analise-rotulo { font-size: .68rem; }
 }
+
+/* Ficha de detalhe do cliente no painel do negocio */
+.cliente-nome { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; max-width: 100%; padding: 8px 0; border: 0; background: none; color: var(--texto); text-align: left; }
+.cliente-nome strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.cliente-nome span { color: var(--laranja-texto); font-weight: 800; font-size: .92rem; white-space: nowrap; }
+.cliente-nome:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.ficha-cliente h3 { margin: 18px 0 6px; font-size: clamp(1.6rem, 6vw, 2.2rem); overflow-wrap: anywhere; }
+.ficha-voltar { max-width: 100%; }
+.ficha-subtitulo { margin: 0 0 20px; color: var(--suave); line-height: 1.55; overflow-wrap: anywhere; }
+.ficha-totais { margin-top: 6px; }
+.ficha-resumo { margin: 18px 0 0; color: var(--texto-forte); font-weight: 700; line-height: 1.55; }
+.ficha-historico { display: grid; gap: 10px; }
+.ficha-historico-linha { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; border: 1px solid var(--linha); border-radius: 18px; padding: 14px 16px; background: var(--cartao-claro); line-height: 1.45; }
+.ficha-historico-linha span { color: var(--suave); font-weight: 600; }
+.ficha-mais { margin: 14px 0 0; color: var(--suave); line-height: 1.5; }
+@media (max-width: 620px) {
+  .ficha-historico-linha { display: grid; gap: 2px; }
+}

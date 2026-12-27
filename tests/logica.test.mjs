@@ -266,3 +266,52 @@ assert.equal(normalizarCodigoResgate('abc123456789'), '12345678');
 assert.equal(formatarCodigoResgate('12345678'), '1234 5678');
 assert.equal(formatarCodigoResgate('0012'), '0012');
 console.log('Analise do negocio e codigo de resgate: OK');
+
+// Detalhe do cliente: so eventos do cartao, media, grafico e historico.
+function resumirDetalheCliente(cartaoId, eventos, agora) {
+  const doCartao = eventos
+    .filter((evento) => evento.card_id === cartaoId && (evento.kind === 'stamp' || evento.kind === 'redeem'))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const visitasEventos = doCartao.filter((evento) => evento.kind === 'stamp');
+  const analise = resumirAnalise([{ id: cartaoId, rewards_ready: 0 }], doCartao, agora);
+  let mediaDiasEntreVisitas = null;
+  if (visitasEventos.length >= 2) {
+    mediaDiasEntreVisitas = (Date.parse(visitasEventos[visitasEventos.length - 1].created_at) - Date.parse(visitasEventos[0].created_at)) / 86400000 / (visitasEventos.length - 1);
+  }
+  return {
+    visitas: visitasEventos.length,
+    ofertasResgatadas: doCartao.filter((evento) => evento.kind === 'redeem').length,
+    ultimaVisita: visitasEventos.length ? visitasEventos[visitasEventos.length - 1].created_at : null,
+    mediaDiasEntreVisitas,
+    ultimos14Dias: analise.ultimos14Dias,
+    historico: [...doCartao].reverse().slice(0, 20),
+    totalHistorico: doCartao.length,
+  };
+}
+const eventosDetalhe = [
+  { card_id: 'a', kind: 'stamp', created_at: '2026-12-23T10:00:00Z' },
+  { card_id: 'a', kind: 'stamp', created_at: '2026-12-25T10:00:00Z' },
+  { card_id: 'a', kind: 'redeem', created_at: '2026-12-25T11:00:00Z' },
+  { card_id: 'a', kind: 'stamp', created_at: '2026-12-27T10:00:00Z' },
+  { card_id: 'b', kind: 'stamp', created_at: '2026-12-27T12:00:00Z' },
+];
+const detalheTeste = resumirDetalheCliente('a', eventosDetalhe, agoraTeste);
+assert.equal(detalheTeste.visitas, 3, 'visitas so do cartao');
+assert.equal(detalheTeste.ofertasResgatadas, 1);
+assert.equal(detalheTeste.ultimaVisita, '2026-12-27T10:00:00Z');
+assert.equal(detalheTeste.mediaDiasEntreVisitas, 2, 'media de dois em dois dias');
+assert.equal(detalheTeste.ultimos14Dias.length, 14);
+assert.equal(detalheTeste.ultimos14Dias[13].selos, 1);
+assert.equal(detalheTeste.ultimos14Dias[11].selos, 1);
+assert.equal(detalheTeste.historico[0].kind, 'stamp', 'historico do mais recente');
+assert.equal(detalheTeste.totalHistorico, 4);
+const muitosEventos = Array.from({ length: 25 }, (_, i) => ({
+  card_id: 'a', kind: 'stamp',
+  created_at: new Date(Date.UTC(2026, 11, 1 + i, 10)).toISOString(),
+}));
+const detalheMuitos = resumirDetalheCliente('a', muitosEventos, agoraTeste);
+assert.equal(detalheMuitos.historico.length, 20, 'historico limitado a 20');
+assert.equal(detalheMuitos.totalHistorico, 25);
+const detalheUmaVisita = resumirDetalheCliente('a', [eventosDetalhe[0]], agoraTeste);
+assert.equal(detalheUmaVisita.mediaDiasEntreVisitas, null, 'sem media com uma visita');
+console.log('Detalhe do cliente: OK');
