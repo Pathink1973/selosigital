@@ -155,6 +155,88 @@ function CartaoDemoVista({ cartao, expandido, qrDemo }: { cartao: CartaoDemo; ex
   );
 }
 
+const PERGUNTAS_RAPIDAS = ['Como funciona na prática?', 'Quanto custa?', 'Serve para o meu negócio?'];
+
+const RESPOSTAS: { chaves: string[]; texto: string }[] = [
+  { chaves: ['quanto custa', 'preço', 'preco', 'custo', 'pagar', 'mensalidade'], texto: 'Ainda estamos em fase de lançamento e o preço final não está definido. Cria a tua conta, experimenta o cartão e fala connosco para saberes as condições de lançamento. Não prometemos preços que ainda não existem.' },
+  { chaves: ['serve para', 'meu negócio', 'meu negocio', 'café', 'cafe', 'barbearia', 'restaurante', 'padaria', 'loja'], texto: 'Serve para negócios com clientes que voltam: cafés, padarias, barbearias, restaurantes, gelatarias e lojas de bairro. Defines quantos selos valem o prémio e começas a selar visitas no mesmo dia.' },
+  { chaves: ['como funciona', 'prática', 'pratica', 'começar', 'comecar'], texto: 'O negócio cria a conta, define selos e prémio e recebe o seu código e o QR para o balcão. O cliente adere com esse código ou QR, mostra o QR pessoal em cada visita e o negócio soma o selo. Ao completar, o prémio fica pronto a reclamar.' },
+  { chaves: ['qr', 'câmara', 'camara', 'fotografia', 'foto', 'iphone', 'atalho'], texto: 'Há QR nos dois sentidos: o cliente adere pelo QR do negócio e o negócio lê o QR do cliente para somar o selo. No atalho instalado no iPhone, a leitura faz-se tirando uma fotografia ao QR, porque o iOS não ativa a câmara ao vivo na app instalada. No Safari, a leitura é ao vivo.' },
+  { chaves: ['promocional', 'promocionais', 'campanha', 'código do negócio', 'codigo do negocio'], texto: 'Cada negócio tem o seu código principal, sempre ativo para o cartaz do balcão, e pode criar códigos promocionais para campanhas ou canais diferentes. Desativar um código promocional não apaga clientes nem selos.' },
+  { chaves: ['resgate', 'resgatar', 'prémio', 'premio', 'reclamar', 'uso único', 'uso unico'], texto: 'Quando o cartão completa, o cliente gera um código de resgate de uso único, válido 10 minutos. O negócio valida o código no painel, confirma a entrega e o prémio é descontado uma só vez.' },
+  { chaves: ['análise', 'analise', 'estatística', 'estatistica', 'última visita', 'ultima visita', 'voltou', 'desaparecido'], texto: 'No painel do negócio vês clientes, selos dados, prémios resgatados e prontos, gráfico dos últimos 14 dias e, por cliente, quantas vezes voltou e quando foi a última visita.' },
+  { chaves: ['apagar', 'remover', 'eliminar'], texto: 'O cliente pode apagar um cartão quando quiser, sem apagar a conta. O negócio pode apagar um cliente do seu cartão na ficha dele, com confirmação. Os selos desse cartão perdem-se e o cliente pode aderir outra vez do zero.' },
+  { chaves: ['tema', 'escuro', 'claro', 'sol', 'lua'], texto: 'A app tem tema claro e escuro. Toca no ícone do sol ou da lua no cabeçalho para trocar. A escolha fica guardada no aparelho.' },
+  { chaves: ['wallet', 'instalar', 'loja', 'app store', 'google play'], texto: 'Não precisas de Apple Wallet, Google Wallet nem de instalar da loja. Funciona no navegador e pode ser adicionado ao ecrã principal como atalho.' },
+  { chaves: ['conta', 'registar', 'email', 'palavra-passe', 'confirmação', 'confirmacao'], texto: 'A conta é rápida, com email e palavra-passe, e entras de imediato, sem esperar confirmação por email. Se esqueceres a palavra-passe, tens recuperação na entrada.' },
+];
+
+function responder(pergunta: string): string {
+  const q = pergunta.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const achada = RESPOSTAS.find((r) => r.chaves.some((c) => q.includes(c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))));
+  return achada ? achada.texto : 'Ainda não sei responder a isso. Experimenta uma das perguntas rápidas, ou cria a tua conta e fala connosco.';
+}
+
+function ChatDuvidas() {
+  const [aberto, setAberto] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [mensagens, setMensagens] = useState<{ de: 'assistente' | 'utilizador'; texto: string }[]>([
+    { de: 'assistente', texto: 'Olá! Pergunta o que quiseres sobre o Selo Digital ou sobre como fazer o teu cliente voltar.' },
+  ]);
+  const enviar = (pergunta: string) => {
+    const limpa = pergunta.trim();
+    if (!limpa) return;
+    setMensagens((m) => [...m, { de: 'utilizador', texto: limpa }, { de: 'assistente', texto: responder(limpa) }]);
+    setTexto('');
+  };
+  const recomecar = () => setMensagens([{ de: 'assistente', texto: 'Olá! Pergunta o que quiseres sobre o Selo Digital ou sobre como fazer o teu cliente voltar.' }]);
+  return (
+    <>
+      <button type="button" className="chat-botao" onClick={() => setAberto((a) => !a)} aria-label={aberto ? 'Fechar assistente de dúvidas' : 'Abrir assistente de dúvidas'} aria-expanded={aberto}>
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
+      </button>
+      {aberto && (
+        <section className="chat-painel" aria-label="Assistente do Selo Digital">
+          <header className="chat-cabecalho">
+            <div>
+              <strong>Assistente do Selo Digital</strong>
+              <small>Respostas rápidas às dúvidas mais comuns</small>
+            </div>
+            <span className="chat-acoes">
+              <button type="button" onClick={recomecar} aria-label="Recomeçar conversa">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
+              </button>
+              <button type="button" onClick={() => setAberto(false)} aria-label="Fechar assistente">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+            </span>
+          </header>
+          <div className="chat-mensagens">
+            {mensagens.map((m, i) => (
+              <p key={i} className={`chat-msg ${m.de}`}>{m.texto}</p>
+            ))}
+            <div className="chat-rapidas">
+              {PERGUNTAS_RAPIDAS.map((q) => (
+                <button key={q} type="button" onClick={() => enviar(q)}>{q}</button>
+              ))}
+            </div>
+          </div>
+          <form className="chat-form" onSubmit={(e) => { e.preventDefault(); enviar(texto); }}>
+            <label className="chat-campo">
+              <span className="sr-only">Escreve a tua pergunta</span>
+              <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escreve a tua pergunta" />
+            </label>
+            <button type="submit" className="chat-enviar" aria-label="Enviar pergunta">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
+            </button>
+          </form>
+          <p className="chat-nota">Não envies palavras-passe nem dados de clientes.</p>
+        </section>
+      )}
+    </>
+  );
+}
+
 export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar }: Props) {
   const [demoAtivo, setDemoAtivo] = useState(CARTOES_DEMO.length - 1);
   const [qrDemo, setQrDemo] = useState('');
@@ -402,6 +484,7 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
           <button className="link-laranja" onClick={onEntrar}>Já tenho conta, quero entrar</button>
         )}
       </section>
+      <ChatDuvidas />
     </main>
   );
 }

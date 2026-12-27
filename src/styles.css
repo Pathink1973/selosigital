@@ -408,3 +408,24 @@ h3 { margin: 0 0 14px; }
 @media (max-width: 620px) {
   .ficha-historico-linha { display: grid; gap: 2px; }
 }
+
+/* Chat de duvidas FAQ da landing, respostas locais sem servidor */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chat-botao { position: fixed; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; border: 0; background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro)); color: #fff; display: grid; place-items: center; box-shadow: 0 16px 36px rgba(249, 115, 22, .5); z-index: 30; cursor: pointer; }
+.chat-painel { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(162px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 28px)); max-height: min(620px, calc(100dvh - 190px)); display: flex; flex-direction: column; background: var(--cartao); color: var(--texto-forte); border: 1px solid var(--linha); border-radius: 26px; box-shadow: 0 30px 70px var(--sombra); z-index: 30; overflow: hidden; text-align: left; animation: demo-entra .3s ease both; }
+.chat-cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 18px 14px; border-bottom: 1px solid var(--linha); }
+.chat-cabecalho strong { display: block; font-size: 1.08rem; }
+.chat-cabecalho small { color: var(--suave); font-size: .88rem; }
+.chat-acoes { display: inline-flex; gap: 4px; }
+.chat-acoes button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--suave); display: grid; place-items: center; cursor: pointer; }
+.chat-mensagens { overflow-y: auto; padding: 16px; display: grid; gap: 10px; align-content: start; }
+.chat-msg { margin: 0; padding: 13px 15px; border-radius: 18px; line-height: 1.55; font-size: .98rem; max-width: 88%; }
+.chat-msg.assistente { background: var(--fundo-suave, rgba(249, 115, 22, .1)); justify-self: start; border-bottom-left-radius: 6px; }
+.chat-msg.utilizador { background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro)); color: #fff; justify-self: end; border-bottom-right-radius: 6px; }
+.chat-rapidas { display: grid; gap: 9px; justify-items: start; margin-top: 4px; }
+.chat-rapidas button { min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--linha); background: transparent; color: var(--texto-forte); font-weight: 650; font-size: .96rem; cursor: pointer; text-align: left; }
+.chat-form { display: flex; gap: 10px; align-items: center; padding: 12px 14px 4px; border-top: 1px solid var(--linha); }
+.chat-campo { flex: 1; min-width: 0; }
+.chat-campo input { width: 100%; min-height: 50px; border-radius: 999px; border: 2px solid var(--laranja); background: transparent; color: var(--texto-forte); padding: 12px 18px; font-size: 1rem; box-sizing: border-box; }
+.chat-enviar { width: 50px; height: 50px; flex: none; border-radius: 50%; border: 0; background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro)); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.chat-nota { margin: 0; padding: 8px 18px 14px; color: var(--suave); font-size: .86rem; }
