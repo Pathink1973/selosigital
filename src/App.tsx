@@ -50,6 +50,15 @@ function IconeTaca({ className }: { className?: string }) {
   );
 }
 
+function IconeCheck({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
 function IconeNfc({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -74,8 +83,10 @@ function IconeCopiar({ className }: { className?: string }) {
 
 function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: number; premios: number }) {
   const total = negocio.stamps_needed;
-  const mostrados = Math.min(selos, total);
   const premioPronto = premios > 0;
+  // Cartao completo por reclamar mostra todos os selos com check.
+  // So depois do resgate confirmado e que o cartao recomecca vazio.
+  const mostrados = premioPronto ? total : Math.min(selos, total);
   return (
     <div className="cartao-selos">
       <div className="negocio">{negocio.name}</div>
@@ -96,7 +107,7 @@ function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: nu
         className="selos"
         style={{ gridTemplateColumns: `repeat(${Math.min(total, 5)}, 1fr)` }}
         aria-label={premioPronto
-          ? `Prémio pronto para reclamar. Novo cartão com ${selos} de ${total} selos`
+          ? `Cartão completo, ${total} de ${total} selos. Prémio pronto para reclamar`
           : `${selos} de ${total} selos`}
       >
         {Array.from({ length: total }, (_, i) => {
@@ -109,23 +120,67 @@ function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: nu
                 title={premioPronto ? 'Prémio pronto para reclamar' : 'Último selo, a oferta'}
               >
                 <IconeTaca className="selo-taca-icone" />
+                {(premioPronto || i < mostrados) && <IconeCheck className="selo-taca-check" />}
               </div>
             );
           }
           return (
-            <div key={i} className={i < mostrados ? 'selo cheio' : 'selo'}>{i < mostrados ? '✓' : i + 1}</div>
+            <div key={i} className={i < mostrados ? 'selo cheio' : 'selo'}>
+              {i < mostrados ? <IconeCheck className="selo-check-icone" /> : i + 1}
+            </div>
           );
         })}
       </div>
       <div className="progresso">
         {premioPronto
           ? selos === 0
-            ? 'Novo cartão a começar. O primeiro selo está à espera.'
-            : `Novo cartão: faltam ${total - selos} ${total - selos === 1 ? 'selo' : 'selos'} para a próxima oferta.`
+            ? 'Cartão completo. Reclama a tua oferta na caixa.'
+            : `Cartão completo por reclamar. Já tens ${selos} ${selos === 1 ? 'selo' : 'selos'} para a próxima oferta.`
           : selos === 0
             ? 'Cartão novo. O primeiro selo está à espera.'
             : `Faltam ${total - selos} ${total - selos === 1 ? 'selo' : 'selos'}.`}
       </div>
+    </div>
+  );
+}
+
+
+function ResgateCliente({ cartao, gerado, agora, ocupado, onGerar }: {
+  cartao: CardWithBusiness;
+  gerado?: CodigoResgateGerado;
+  agora: number;
+  ocupado: boolean;
+  onGerar: (cartao: CardWithBusiness) => void;
+}) {
+  if (cartao.rewards_ready < 1) return null;
+  const restantes = gerado ? (Date.parse(gerado.expira_em) - agora) / 1000 : 0;
+  return (
+    <div className="resgate-cliente">
+      {gerado && restantes > 0 ? (
+        <>
+          <p className="resgate-etiqueta">Mostra este código na caixa</p>
+          <p className="resgate-codigo" aria-label={`Código de resgate ${formatarCodigoResgate(gerado.codigo)}`}>
+            {formatarCodigoResgate(gerado.codigo)}
+          </p>
+          <p className="resgate-tempo" role="timer">
+            Válido por mais {textoTempoRestante(restantes)}. Só pode ser usado uma vez.
+          </p>
+          <button className="botao secundario" type="button" disabled={ocupado}
+            onClick={() => onGerar(cartao)}>
+            Gerar código novo
+          </button>
+          <p className="resgate-nota">Gerar um código novo invalida o anterior.</p>
+        </>
+      ) : (
+        <>
+          {gerado && <p className="resgate-tempo">O código anterior expirou. Gera um novo na caixa.</p>}
+          <button className="botao laranja" type="button" disabled={ocupado}
+            onClick={() => onGerar(cartao)}>
+            Gerar código para reclamar
+          </button>
+          <p className="resgate-nota">Código de 8 dígitos, válido 10 minutos e de uso único.</p>
+        </>
+      )}
     </div>
   );
 }
@@ -724,7 +779,7 @@ export default function App() {
     try { navigator.vibrate?.(60); } catch { /* sem vibracao neste aparelho */ }
     dizer(
       seguinte.completou
-        ? `Cartão completo. ${nomeCliente} ganhou: ${negocio.reward}. Tem ${seguinte.rewards_ready} prémio(s) pronto(s) e o cartão voltou a 0 de ${negocio.stamps_needed} selos.`
+        ? `Cartão completo. ${nomeCliente} ganhou: ${negocio.reward}. Tem ${seguinte.rewards_ready} prémio(s) pronto(s) por reclamar, com o cartão completo a mostrar todos os selos.`
         : `Selo registado para ${nomeCliente}. Agora tem ${seguinte.stamps} de ${negocio.stamps_needed} selos. Faltam ${negocio.stamps_needed - seguinte.stamps}.`,
       'ok',
     );
@@ -1220,6 +1275,9 @@ export default function App() {
                 {cartaoFocado ? (
                   <>
                     <CartaoSelos negocio={negocioFocado} selos={cartaoFocado.stamps} premios={cartaoFocado.rewards_ready} />
+                    <ResgateCliente cartao={cartaoFocado} gerado={codigosResgate[cartaoFocado.id]}
+                      agora={agora} ocupado={ocupado}
+                      onGerar={(c) => void gerarCodigoResgate(c)} />
                     <p className="cartao-focado-qr-titulo">Mostra este QR na caixa</p>
                     {qrGrande
                       ? <img className="cartao-focado-qr" src={qrGrande} alt={`Código QR de ${cliente.display_name}`} width={320} height={320} />
@@ -1261,39 +1319,9 @@ export default function App() {
               {meusCartoes.map((cartao) => cartao.businesses && (
                 <div className="painel" key={cartao.id}>
                   <CartaoSelos negocio={cartao.businesses} selos={cartao.stamps} premios={cartao.rewards_ready} />
-                  {cartao.rewards_ready > 0 && (() => {
-                    const gerado = codigosResgate[cartao.id];
-                    const restantes = gerado ? (Date.parse(gerado.expira_em) - agora) / 1000 : 0;
-                    return (
-                      <div className="resgate-cliente">
-                        {gerado && restantes > 0 ? (
-                          <>
-                            <p className="resgate-etiqueta">Mostra este código na caixa</p>
-                            <p className="resgate-codigo" aria-label={`Código de resgate ${formatarCodigoResgate(gerado.codigo)}`}>
-                              {formatarCodigoResgate(gerado.codigo)}
-                            </p>
-                            <p className="resgate-tempo" role="timer">
-                              Válido por mais {textoTempoRestante(restantes)}. Só pode ser usado uma vez.
-                            </p>
-                            <button className="botao secundario" type="button" disabled={ocupado}
-                              onClick={() => void gerarCodigoResgate(cartao)}>
-                              Gerar código novo
-                            </button>
-                            <p className="resgate-nota">Gerar um código novo invalida o anterior.</p>
-                          </>
-                        ) : (
-                          <>
-                            {gerado && <p className="resgate-tempo">O código anterior expirou. Gera um novo na caixa.</p>}
-                            <button className="botao laranja" type="button" disabled={ocupado}
-                              onClick={() => void gerarCodigoResgate(cartao)}>
-                              Gerar código para reclamar
-                            </button>
-                            <p className="resgate-nota">Código de 8 dígitos, válido 10 minutos e de uso único.</p>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  <ResgateCliente cartao={cartao} gerado={codigosResgate[cartao.id]}
+                    agora={agora} ocupado={ocupado}
+                    onGerar={(c) => void gerarCodigoResgate(c)} />
                   {cartaoParaApagar === cartao.id ? (
                     <ConfirmacaoApagarCartao
                       cartao={cartao}
@@ -1351,8 +1379,8 @@ export default function App() {
                           {cartao && (
                             <div>
                               {cartao.rewards_ready > 0
-                                ? 'Prémio pronto para reclamar. '
-                                : ''}{cartao.stamps} de {neg.stamps_needed} selos no teu cartão.
+                                ? `Cartão completo, ${neg.stamps_needed} de ${neg.stamps_needed} selos. Prémio pronto para reclamar.`
+                                : `${cartao.stamps} de ${neg.stamps_needed} selos no teu cartão.`}
                             </div>
                           )}
                           {cartao && cartaoParaApagarLista === cartao.id && (
@@ -1842,7 +1870,9 @@ export default function App() {
                       <span aria-hidden="true">Ver detalhe ›</span>
                     </button>{' '}
                     {cartao.rewards_ready > 0 && <span className="insignia">Prémio pronto</span>}
-                    <div>{cartao.stamps} de {negocio.stamps_needed} selos · {cartao.customers?.code}</div>
+                    <div>{cartao.rewards_ready > 0
+                      ? `Cartão completo, ${negocio.stamps_needed} de ${negocio.stamps_needed} selos`
+                      : `${cartao.stamps} de ${negocio.stamps_needed} selos`} · {cartao.customers?.code}</div>
                     <div>
                       {(analise.porCartao[cartao.id]?.visitas || 0) === 1
                         ? 'Voltou 1 vez'
