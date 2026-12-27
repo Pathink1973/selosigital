@@ -8,8 +8,11 @@ import {
   CardWithBusiness,
   CardWithCustomer,
   PromoCode,
+  StampEvent,
+  CodigoResgateGerado,
+  ResultadoCodigoResgate,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, ordenarNegocios, resolverTema, somarSelo, textoConfirmacaoSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, formatarCodigoResgate, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, normalizarCodigoResgate, ordenarNegocios, resolverTema, resumirAnalise, somarSelo, textoConfirmacaoSelo, textoTempoRestante, textoUltimaVisita, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -48,7 +51,7 @@ function CartaoSelos({ negocio, selos, premios }: { negocio: Business; selos: nu
             <strong>Já podes reclamar a tua oferta</strong>
             <span>
               {negocio.reward}
-              {premios > 1 ? ` (${premios} prémios prontos)` : ''}. Mostra o teu QR na caixa e pede o resgate.
+              {premios > 1 ? ` (${premios} prémios prontos)` : ''}. Gera o código para reclamar e mostra-o na caixa.
             </span>
           </div>
         </div>
@@ -171,6 +174,13 @@ export default function App() {
   const [procuraNegocios, setProcuraNegocios] = useState('');
   const [confirmacaoVisita, setConfirmacaoVisita] = useState<ConfirmacaoSelo | null>(null);
   const [codigoParaRemover, setCodigoParaRemover] = useState<string | null>(null);
+  const [eventosNegocio, setEventosNegocio] = useState<StampEvent[]>([]);
+  const [analiseIndisponivel, setAnaliseIndisponivel] = useState(false);
+  const [codigosResgate, setCodigosResgate] = useState<Record<string, CodigoResgateGerado>>({});
+  const [agora, setAgora] = useState(() => Date.now());
+  const [codigoResgateValidar, setCodigoResgateValidar] = useState('');
+  const [resultadoResgate, setResultadoResgate] = useState<ResultadoCodigoResgate | null>(null);
+  const [confirmacaoResgate, setConfirmacaoResgate] = useState<string | null>(null);
 
   // Formulario de conta
   const [modoConta, setModoConta] = useState<'entrar' | 'criar' | 'recuperar' | 'nova-passe'>(() => {
@@ -194,6 +204,12 @@ export default function App() {
   // Edicao do negocio e registo de visita
   const [edicao, setEdicao] = useState({ name: '', category: CATEGORIAS[0], stamps_needed: 8, reward: '', promo_code: '' });
   const [codigoVisita, setCodigoVisita] = useState('');
+
+  useEffect(() => {
+    if (Object.keys(codigosResgate).length === 0) return;
+    const temporizador = window.setInterval(() => setAgora(Date.now()), 1000);
+    return () => window.clearInterval(temporizador);
+  }, [codigosResgate]);
 
   const dizer = useCallback((texto: string, tipo: Mensagem['tipo']) => setMensagem({ texto, tipo }), []);
 
@@ -271,7 +287,25 @@ export default function App() {
         .select('*, customers(display_name, code)')
         .eq('business_id', neg.id)
         .order('updated_at', { ascending: false });
-      setClientesNegocio((data as CardWithCustomer[]) || []);
+      const cartoes = (data as CardWithCustomer[]) || [];
+      setClientesNegocio(cartoes);
+      if (cartoes.length === 0) {
+        setEventosNegocio([]);
+        setAnaliseIndisponivel(false);
+      } else {
+        const { data: eventos, error: erroEventos } = await supabase
+          .from('stamp_events')
+          .select('card_id, kind, created_at')
+          .in('card_id', cartoes.map((c) => c.id))
+          .order('created_at');
+        if (erroEventos) {
+          setEventosNegocio([]);
+          setAnaliseIndisponivel(true);
+        } else {
+          setEventosNegocio((eventos as StampEvent[]) || []);
+          setAnaliseIndisponivel(false);
+        }
+      }
       const { data: promos, error: erroPromos } = await supabase
         .from('promo_codes')
         .select('*')
@@ -336,6 +370,10 @@ export default function App() {
       setMeusCartoes([]);
       setClientesNegocio([]);
       setCodigosPromo([]);
+      setEventosNegocio([]);
+      setCodigosResgate({});
+      setResultadoResgate(null);
+      setConfirmacaoResgate(null);
       setACarregar(false);
       return;
     }
@@ -670,6 +708,70 @@ export default function App() {
     await carregarPainel(null, negocio);
   };
 
+  const gerarCodigoResgate = async (cartao: CardWithBusiness) => {
+    setOcupado(true);
+    const { data, error } = await supabase.rpc('gerar_codigo_resgate', { p_card_id: cartao.id });
+    setOcupado(false);
+    const gerado = Array.isArray(data) ? (data[0] as CodigoResgateGerado | undefined) : undefined;
+    if (error || !gerado) {
+      return dizer('Não foi possível gerar o código agora. Confirma que tens uma oferta pronta e tenta outra vez.', 'erro');
+    }
+    setAgora(Date.now());
+    setCodigosResgate({ ...codigosResgate, [cartao.id]: gerado });
+    dizer('Código gerado. Mostra-o na caixa nos próximos 10 minutos.', 'ok');
+  };
+
+  const mensagemEstadoResgate = (estado: string) => {
+    if (estado === 'usado') return 'Este código já foi usado. Pede ao cliente para gerar um código novo.';
+    if (estado === 'expirado') return 'Este código expirou ou foi substituído por um novo. Pede ao cliente para gerar um código novo.';
+    if (estado === 'sem_oferta') return 'Este cliente já não tem oferta pronta para reclamar.';
+    return 'Código não encontrado neste negócio. Confirma os 8 dígitos com o cliente.';
+  };
+
+  const consultarCodigoResgate = async () => {
+    if (!negocio) return;
+    const codigo = normalizarCodigoResgate(codigoResgateValidar);
+    if (codigo.length !== 8) return dizer('Escreve os 8 dígitos do código do cliente.', 'erro');
+    setConfirmacaoResgate(null);
+    setOcupado(true);
+    const { data, error } = await supabase.rpc('consultar_codigo_resgate', {
+      p_business_id: negocio.id, p_codigo: codigo,
+    });
+    setOcupado(false);
+    const resultado = Array.isArray(data) ? (data[0] as ResultadoCodigoResgate | undefined) : undefined;
+    if (error || !resultado) {
+      setResultadoResgate(null);
+      return dizer('Não foi possível validar o código agora. Tenta outra vez daqui a pouco.', 'erro');
+    }
+    setResultadoResgate(resultado);
+    if (resultado.estado !== 'valido') dizer(mensagemEstadoResgate(resultado.estado), 'erro');
+  };
+
+  const confirmarCodigoResgate = async () => {
+    if (!negocio) return;
+    const codigo = normalizarCodigoResgate(codigoResgateValidar);
+    if (codigo.length !== 8) return dizer('Escreve os 8 dígitos do código do cliente.', 'erro');
+    setOcupado(true);
+    const { data, error } = await supabase.rpc('confirmar_codigo_resgate', {
+      p_business_id: negocio.id, p_codigo: codigo,
+    });
+    setOcupado(false);
+    const resultado = Array.isArray(data) ? (data[0] as ResultadoCodigoResgate | undefined) : undefined;
+    if (error || !resultado) {
+      return dizer('Não foi possível confirmar a entrega agora. Tenta outra vez daqui a pouco.', 'erro');
+    }
+    if (resultado.estado !== 'confirmado') {
+      setResultadoResgate(resultado);
+      return dizer(mensagemEstadoResgate(resultado.estado), 'erro');
+    }
+    setResultadoResgate(null);
+    setCodigoResgateValidar('');
+    setConfirmacaoResgate(`✓ Oferta entregue a ${resultado.cliente || 'cliente'}: ${resultado.oferta || negocio.reward}. Código encerrado.`);
+    try { navigator.vibrate?.(60); } catch { /* sem vibracao neste aparelho */ }
+    dizer(`Oferta entregue a ${resultado.cliente || 'cliente'}: ${resultado.oferta || negocio.reward}.`, 'ok');
+    await carregarPainel(null, negocio);
+  };
+
   const apagarCartao = async (cartao: CardWithBusiness) => {
     if (!cliente) return;
     setOcupado(true);
@@ -749,6 +851,14 @@ export default function App() {
   const rotuloPainel = negocio ? 'Negócio' : 'O meu cartão';
   const idsComCartao = new Set(meusCartoes.map((c) => c.business_id));
   const cartaoPorNegocio = new Map(meusCartoes.map((c) => [c.business_id, c]));
+  const analise = resumirAnalise(clientesNegocio, eventosNegocio);
+  const maiorDiaAnalise = Math.max(1, ...analise.ultimos14Dias.map((dia) => dia.selos));
+  const clientesOrdenados = [...clientesNegocio].sort((a, b) => {
+    const ultimaA = analise.porCartao[a.id]?.ultimaVisita || '';
+    const ultimaB = analise.porCartao[b.id]?.ultimaVisita || '';
+    if (ultimaA !== ultimaB) return ultimaB.localeCompare(ultimaA);
+    return b.updated_at.localeCompare(a.updated_at);
+  });
   const negociosVisiveis = ordenarNegocios(
     negocios.filter((neg) => negocioCorrespondeProcura(neg, procuraNegocios)),
     idsComCartao,
@@ -955,6 +1065,39 @@ export default function App() {
               {meusCartoes.map((cartao) => cartao.businesses && (
                 <div className="painel" key={cartao.id}>
                   <CartaoSelos negocio={cartao.businesses} selos={cartao.stamps} premios={cartao.rewards_ready} />
+                  {cartao.rewards_ready > 0 && (() => {
+                    const gerado = codigosResgate[cartao.id];
+                    const restantes = gerado ? (Date.parse(gerado.expira_em) - agora) / 1000 : 0;
+                    return (
+                      <div className="resgate-cliente">
+                        {gerado && restantes > 0 ? (
+                          <>
+                            <p className="resgate-etiqueta">Mostra este código na caixa</p>
+                            <p className="resgate-codigo" aria-label={`Código de resgate ${formatarCodigoResgate(gerado.codigo)}`}>
+                              {formatarCodigoResgate(gerado.codigo)}
+                            </p>
+                            <p className="resgate-tempo" role="timer">
+                              Válido por mais {textoTempoRestante(restantes)}. Só pode ser usado uma vez.
+                            </p>
+                            <button className="botao secundario" type="button" disabled={ocupado}
+                              onClick={() => void gerarCodigoResgate(cartao)}>
+                              Gerar código novo
+                            </button>
+                            <p className="resgate-nota">Gerar um código novo invalida o anterior.</p>
+                          </>
+                        ) : (
+                          <>
+                            {gerado && <p className="resgate-tempo">O código anterior expirou. Gera um novo na caixa.</p>}
+                            <button className="botao laranja" type="button" disabled={ocupado}
+                              onClick={() => void gerarCodigoResgate(cartao)}>
+                              Gerar código para reclamar
+                            </button>
+                            <p className="resgate-nota">Código de 8 dígitos, válido 10 minutos e de uso único.</p>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {cartaoParaApagar === cartao.id ? (
                     <ConfirmacaoApagarCartao
                       cartao={cartao}
@@ -1059,6 +1202,36 @@ export default function App() {
       {vista === 'painel' && utilizador && negocio && (
         <section className="seccao">
           <h2>{negocio.name}</h2>
+          <div className="painel analise">
+            <h3>Como está o teu cartão</h3>
+            {analiseIndisponivel ? (
+              <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                A análise ainda está a ser ativada. Os cartões e os selos continuam a funcionar normalmente.
+              </p>
+            ) : (
+              <>
+                <div className="analise-totais">
+                  <div className="analise-total"><strong>{analise.clientes}</strong><span>Clientes</span></div>
+                  <div className="analise-total"><strong>{analise.selosDados}</strong><span>Selos dados</span></div>
+                  <div className="analise-total"><strong>{analise.ofertasResgatadas}</strong><span>Ofertas resgatadas</span></div>
+                  <div className="analise-total"><strong>{analise.ofertasProntas}</strong><span>Prontas a reclamar</span></div>
+                </div>
+                <p className="analise-grafico-titulo">Selos dados nos últimos 14 dias</p>
+                <div className="analise-grafico" role="img"
+                  aria-label={`Selos dados nos últimos 14 dias: ${analise.ultimos14Dias.map((dia) => `dia ${dia.rotulo}, ${dia.selos}`).join('; ')}`}>
+                  {analise.ultimos14Dias.map((dia) => (
+                    <div className="analise-dia" key={dia.chave} title={`Dia ${dia.rotulo}: ${dia.selos} ${dia.selos === 1 ? 'selo' : 'selos'}`}>
+                      <span className="analise-valor">{dia.selos > 0 ? dia.selos : ''}</span>
+                      <span className="analise-barra-caixa">
+                        <span className="analise-barra" style={{ height: `${Math.max(4, (dia.selos / maiorDiaAnalise) * 100)}%` }} />
+                      </span>
+                      <span className="analise-rotulo">{dia.rotulo}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
           <div className="grelha">
             <div className="painel">
               <h3>O teu cartão de selos</h3>
@@ -1125,6 +1298,43 @@ export default function App() {
               </label>
               <button className="botao" disabled={ocupado} onClick={() => void registarVisita()}>Somar um selo</button>
             </div>
+          </div>
+
+          <div className="painel">
+            <h3>Validar código de resgate</h3>
+            <div aria-live="polite">
+              {confirmacaoResgate && (
+                <div className="confirmacao-visita" role="status">
+                  <strong>{confirmacaoResgate}</strong>
+                </div>
+              )}
+            </div>
+            <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+              Quando um cliente reclamar a oferta, pede-lhe o código de 8 dígitos que ele
+              gera na app. Escreve-o aqui, confirma cliente e oferta, e só depois entregas.
+              Cada código só funciona uma vez e dura 10 minutos.
+            </p>
+            <label className="campo"><span>Código de resgate do cliente</span>
+              <input value={formatarCodigoResgate(codigoResgateValidar)}
+                onChange={(e) => { setResultadoResgate(null); setConfirmacaoResgate(null); setCodigoResgateValidar(normalizarCodigoResgate(e.target.value)); }}
+                placeholder="Exemplo: 1234 5678" inputMode="numeric" autoComplete="one-time-code" />
+            </label>
+            <button className="botao" type="button" disabled={ocupado} onClick={() => void consultarCodigoResgate()}>
+              Verificar código
+            </button>
+            {resultadoResgate && resultadoResgate.estado === 'valido' && (
+              <div className="resgate-valido" role="status">
+                <strong>✓ Código válido</strong>
+                <span>{resultadoResgate.cliente || 'Cliente'} pode reclamar: {resultadoResgate.oferta || negocio.reward}.</span>
+                <button className="botao laranja" type="button" disabled={ocupado}
+                  onClick={() => void confirmarCodigoResgate()}>
+                  Confirmar entrega da oferta
+                </button>
+              </div>
+            )}
+            {resultadoResgate && resultadoResgate.estado !== 'valido' && (
+              <p className="resgate-recusado" role="alert">{mensagemEstadoResgate(resultadoResgate.estado)}</p>
+            )}
           </div>
 
           <div className="painel qr-adesao">
@@ -1277,12 +1487,18 @@ export default function App() {
               </p>
             )}
             <div className="lista-clientes">
-              {clientesNegocio.map((cartao) => (
+              {clientesOrdenados.map((cartao) => (
                 <div className="cliente-linha" key={cartao.id}>
                   <div className="info">
                     <strong>{cartao.customers?.display_name || 'Cliente'}</strong>{' '}
                     {cartao.rewards_ready > 0 && <span className="insignia">Prémio pronto</span>}
                     <div>{cartao.stamps} de {negocio.stamps_needed} selos · {cartao.customers?.code}</div>
+                    <div>
+                      {(analise.porCartao[cartao.id]?.visitas || 0) === 1
+                        ? 'Voltou 1 vez'
+                        : `Voltou ${analise.porCartao[cartao.id]?.visitas || 0} vezes`}
+                      {' · '}{textoUltimaVisita(analise.porCartao[cartao.id]?.ultimaVisita || null)}
+                    </div>
                     {cartao.rewards_ready > 0 && <div>{cartao.rewards_ready} prémio(s) por resgatar</div>}
                   </div>
                   <div className="acoes" style={{ marginTop: 0 }}>

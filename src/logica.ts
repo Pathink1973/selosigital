@@ -185,3 +185,113 @@ export function traduzirErro(mensagem: string): string {
   if (m.includes('promo_code') || m.includes('codigo do negocio') || m.includes('código do negócio')) return 'Esse código de negócio já está a ser usado. Escolhe outro código.';
   return 'Algo correu mal. Tenta outra vez daqui a pouco.';
 }
+
+// Analise do negocio a partir dos eventos reais guardados.
+export interface EventoSelo {
+  card_id: string;
+  kind: 'stamp' | 'redeem' | string;
+  created_at: string;
+}
+
+export interface DiaAnalise {
+  chave: string;
+  rotulo: string;
+  selos: number;
+}
+
+export interface ResumoCliente {
+  visitas: number;
+  ultimaVisita: string | null;
+}
+
+export interface ResumoAnalise {
+  clientes: number;
+  selosDados: number;
+  ofertasResgatadas: number;
+  ofertasProntas: number;
+  ultimos14Dias: DiaAnalise[];
+  porCartao: Record<string, ResumoCliente>;
+}
+
+// Chave de dia no fuso de Lisboa, para o grafico nao mudar com o aparelho.
+export function chaveDiaLisboa(data: Date): string {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(data);
+  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value || '';
+  return `${valor('year')}-${valor('month')}-${valor('day')}`;
+}
+
+export function resumirAnalise(
+  cartoes: Array<{ id: string; rewards_ready: number }>,
+  eventos: EventoSelo[],
+  agora: Date = new Date(),
+): ResumoAnalise {
+  const porCartao: Record<string, ResumoCliente> = {};
+  for (const cartao of cartoes) porCartao[cartao.id] = { visitas: 0, ultimaVisita: null };
+  let selosDados = 0;
+  let ofertasResgatadas = 0;
+  const selosPorDia = new Map<string, number>();
+  for (const evento of eventos) {
+    if (evento.kind === 'stamp') {
+      selosDados += 1;
+      const chave = chaveDiaLisboa(new Date(evento.created_at));
+      selosPorDia.set(chave, (selosPorDia.get(chave) || 0) + 1);
+      const resumo = porCartao[evento.card_id];
+      if (resumo) {
+        resumo.visitas += 1;
+        if (!resumo.ultimaVisita || evento.created_at > resumo.ultimaVisita) {
+          resumo.ultimaVisita = evento.created_at;
+        }
+      }
+    } else if (evento.kind === 'redeem') {
+      ofertasResgatadas += 1;
+    }
+  }
+  const [ano, mes, dia] = chaveDiaLisboa(agora).split('-').map(Number);
+  const ultimos14Dias: DiaAnalise[] = [];
+  for (let atras = 13; atras >= 0; atras--) {
+    const data = new Date(Date.UTC(ano, mes - 1, dia - atras, 12));
+    const chave = data.toISOString().slice(0, 10);
+    ultimos14Dias.push({
+      chave,
+      rotulo: String(data.getUTCDate()),
+      selos: selosPorDia.get(chave) || 0,
+    });
+  }
+  return {
+    clientes: cartoes.length,
+    selosDados,
+    ofertasResgatadas,
+    ofertasProntas: cartoes.reduce((total, cartao) => total + cartao.rewards_ready, 0),
+    ultimos14Dias,
+    porCartao,
+  };
+}
+
+export function textoUltimaVisita(iso: string | null, agora: Date = new Date()): string {
+  if (!iso) return 'ainda sem visitas registadas';
+  const diaVisita = Date.parse(`${chaveDiaLisboa(new Date(iso))}T12:00:00Z`);
+  const diaHoje = Date.parse(`${chaveDiaLisboa(agora)}T12:00:00Z`);
+  const dias = Math.round((diaHoje - diaVisita) / 86400000);
+  if (dias <= 0) return 'última visita hoje';
+  if (dias === 1) return 'última visita ontem';
+  return `última visita há ${dias} dias`;
+}
+
+// Codigo de resgate de uso unico: 8 digitos, mostrado em dois grupos.
+export function normalizarCodigoResgate(codigo: string): string {
+  return (codigo || '').replace(/\D/g, '').slice(0, 8);
+}
+
+export function formatarCodigoResgate(codigo: string): string {
+  const limpo = normalizarCodigoResgate(codigo);
+  return limpo.length > 4 ? `${limpo.slice(0, 4)} ${limpo.slice(4)}` : limpo;
+}
+
+export function textoTempoRestante(segundos: number): string {
+  const total = Math.max(0, Math.ceil(segundos));
+  const minutos = Math.floor(total / 60);
+  const resto = total % 60;
+  return `${minutos}:${String(resto).padStart(2, '0')}`;
+}

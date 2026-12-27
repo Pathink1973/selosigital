@@ -60,3 +60,22 @@ export interface PromoCode {
   active: boolean;
   created_at: string;
 }
+
+export interface StampEvent {
+  card_id: string;
+  kind: string;
+  created_at: string;
+}
+
+export interface CodigoResgateGerado {
+  codigo: string;
+  expira_em: string;
+}
+
+export interface ResultadoCodigoResgate {
+  estado: string;
+  cliente: string | null;
+  oferta: string | null;
+  expira_em?: string | null;
+  ofertas_restantes?: number | null;
+}

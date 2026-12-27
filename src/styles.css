@@ -327,3 +327,31 @@ h3 { margin: 0 0 14px; }
 .confirmacao-visita strong { font-size: 1.35rem; letter-spacing: -.01em; }
 .confirmacao-visita span { line-height: 1.5; font-weight: 600; }
 .erro-detalhe { margin: 8px 0 0; font-size: .9rem; font-weight: 600; opacity: .85; line-height: 1.5; }
+
+/* Analise do negocio e codigo de resgate de uso unico */
+.analise-totais { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 6px; }
+.analise-total { background: var(--cartao-claro); border: 1px solid var(--linha); border-radius: 20px; padding: 18px 14px; text-align: center; display: grid; gap: 4px; }
+.analise-total strong { font-size: clamp(1.7rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: -.03em; color: var(--laranja-texto); line-height: 1; }
+.analise-total span { color: var(--suave); font-weight: 700; font-size: .92rem; line-height: 1.35; }
+.analise-grafico-titulo { font-weight: 800; margin: 24px 0 10px; }
+.analise-grafico { display: grid; grid-template-columns: repeat(14, 1fr); gap: 5px; align-items: end; }
+.analise-dia { display: grid; grid-template-rows: 20px 96px 20px; gap: 4px; text-align: center; min-width: 0; }
+.analise-valor { font-size: .78rem; font-weight: 800; color: var(--texto-forte); }
+.analise-barra-caixa { display: flex; align-items: flex-end; height: 96px; border-bottom: 2px solid var(--linha); }
+.analise-barra { display: block; width: 100%; min-height: 4px; border-radius: 7px 7px 0 0; background: linear-gradient(180deg, var(--laranja), var(--laranja-escuro)); }
+.analise-rotulo { font-size: .78rem; font-weight: 700; color: var(--suave); }
+.resgate-cliente { margin-top: 18px; border: 1px solid var(--linha); border-radius: 20px; padding: 18px; background: var(--cartao-claro); text-align: center; }
+.resgate-etiqueta { margin: 0; color: var(--suave); font-weight: 700; }
+.resgate-codigo { margin: 8px 0 4px; font-size: clamp(2.2rem, 11vw, 3.2rem); font-weight: 900; letter-spacing: .08em; color: var(--laranja-texto); line-height: 1.1; }
+.resgate-tempo { margin: 6px 0 14px; font-weight: 700; color: var(--texto-forte); line-height: 1.5; }
+.resgate-nota { margin: 12px 0 0; color: var(--suave); line-height: 1.5; font-size: .94rem; }
+.resgate-valido { display: grid; gap: 10px; margin-top: 18px; padding: 18px; border-radius: 20px; background: var(--ok-fundo); color: var(--ok-texto); border: 1px solid var(--verde); line-height: 1.5; }
+.resgate-valido strong { font-size: 1.25rem; }
+.resgate-recusado { margin: 18px 0 0; padding: 16px 18px; border-radius: 18px; background: var(--erro-fundo); color: var(--erro-texto); font-weight: 700; line-height: 1.55; }
+@media (max-width: 620px) {
+  .analise-totais { grid-template-columns: 1fr 1fr; }
+  .analise-grafico { gap: 3px; }
+  .analise-dia { grid-template-rows: 18px 78px 18px; }
+  .analise-barra-caixa { height: 78px; }
+  .analise-valor, .analise-rotulo { font-size: .68rem; }
+}

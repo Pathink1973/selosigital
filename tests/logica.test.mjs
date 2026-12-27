@@ -198,3 +198,71 @@ assert.equal(completo.titulo, '✓ Adicionado. Cartão completo');
 assert.match(completo.detalhe, /já pode reclamar a oferta: Um hambúrguer grátis/);
 assert.match(completo.detalhe, /0 de 10 selos/);
 console.log('Confirmacao Adicionado e cartao completo: OK');
+
+// Analise e codigo de resgate: regras puras replicadas.
+function chaveDiaLisboa(data) {
+  const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
+  const valor = (tipo) => partes.find((parte) => parte.type === tipo)?.value || '';
+  return `${valor('year')}-${valor('month')}-${valor('day')}`;
+}
+function resumirAnalise(cartoes, eventos, agora) {
+  const porCartao = {};
+  for (const cartao of cartoes) porCartao[cartao.id] = { visitas: 0, ultimaVisita: null };
+  let selosDados = 0; let ofertasResgatadas = 0; const selosPorDia = new Map();
+  for (const evento of eventos) {
+    if (evento.kind === 'stamp') {
+      selosDados += 1;
+      const chave = chaveDiaLisboa(new Date(evento.created_at));
+      selosPorDia.set(chave, (selosPorDia.get(chave) || 0) + 1);
+      const resumo = porCartao[evento.card_id];
+      if (resumo) { resumo.visitas += 1; if (!resumo.ultimaVisita || evento.created_at > resumo.ultimaVisita) resumo.ultimaVisita = evento.created_at; }
+    } else if (evento.kind === 'redeem') ofertasResgatadas += 1;
+  }
+  const [ano, mes, dia] = chaveDiaLisboa(agora).split('-').map(Number);
+  const ultimos14Dias = [];
+  for (let atras = 13; atras >= 0; atras--) {
+    const data = new Date(Date.UTC(ano, mes - 1, dia - atras, 12));
+    const chave = data.toISOString().slice(0, 10);
+    ultimos14Dias.push({ chave, rotulo: String(data.getUTCDate()), selos: selosPorDia.get(chave) || 0 });
+  }
+  return { clientes: cartoes.length, selosDados, ofertasResgatadas, ofertasProntas: cartoes.reduce((t, c) => t + c.rewards_ready, 0), ultimos14Dias, porCartao };
+}
+const agoraTeste = new Date('2026-12-27T16:00:00Z');
+const analiseTeste = resumirAnalise(
+  [{ id: 'a', rewards_ready: 1 }, { id: 'b', rewards_ready: 0 }],
+  [
+    { card_id: 'a', kind: 'stamp', created_at: '2026-12-27T10:00:00Z' },
+    { card_id: 'a', kind: 'stamp', created_at: '2026-12-26T10:00:00Z' },
+    { card_id: 'b', kind: 'stamp', created_at: '2026-12-20T10:00:00Z' },
+    { card_id: 'a', kind: 'redeem', created_at: '2026-12-27T11:00:00Z' },
+  ],
+  agoraTeste,
+);
+assert.equal(analiseTeste.clientes, 2);
+assert.equal(analiseTeste.selosDados, 3);
+assert.equal(analiseTeste.ofertasResgatadas, 1);
+assert.equal(analiseTeste.ofertasProntas, 1);
+assert.equal(analiseTeste.ultimos14Dias.length, 14);
+assert.equal(analiseTeste.ultimos14Dias[13].selos, 1, 'hoje com um selo');
+assert.equal(analiseTeste.ultimos14Dias[12].selos, 1, 'ontem com um selo');
+assert.equal(analiseTeste.ultimos14Dias[0].selos, 0, 'dia sem selos a zero');
+assert.equal(analiseTeste.porCartao.a.visitas, 2);
+assert.equal(analiseTeste.porCartao.b.visitas, 1);
+function textoUltimaVisita(iso, agora) {
+  if (!iso) return 'ainda sem visitas registadas';
+  const dias = Math.round((Date.parse(`${chaveDiaLisboa(agora)}T12:00:00Z`) - Date.parse(`${chaveDiaLisboa(new Date(iso))}T12:00:00Z`)) / 86400000);
+  if (dias <= 0) return 'última visita hoje';
+  if (dias === 1) return 'última visita ontem';
+  return `última visita há ${dias} dias`;
+}
+assert.equal(textoUltimaVisita('2026-12-27T09:00:00Z', agoraTeste), 'última visita hoje');
+assert.equal(textoUltimaVisita('2026-12-26T09:00:00Z', agoraTeste), 'última visita ontem');
+assert.equal(textoUltimaVisita('2026-12-20T09:00:00Z', agoraTeste), 'última visita há 7 dias');
+assert.equal(textoUltimaVisita(null, agoraTeste), 'ainda sem visitas registadas');
+const normalizarCodigoResgate = (codigo) => (codigo || '').replace(/\D/g, '').slice(0, 8);
+const formatarCodigoResgate = (codigo) => { const limpo = normalizarCodigoResgate(codigo); return limpo.length > 4 ? `${limpo.slice(0, 4)} ${limpo.slice(4)}` : limpo; };
+assert.equal(normalizarCodigoResgate('1234 5678'), '12345678');
+assert.equal(normalizarCodigoResgate('abc123456789'), '12345678');
+assert.equal(formatarCodigoResgate('12345678'), '1234 5678');
+assert.equal(formatarCodigoResgate('0012'), '0012');
+console.log('Analise do negocio e codigo de resgate: OK');
