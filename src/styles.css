@@ -173,7 +173,7 @@ img { max-width: 100%; height: auto; }
 .rodape-links { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-bottom: 22px; }
 .rodape-links button { background: none; border: 0; color: var(--texto); font-weight: 700; min-height: 44px; padding: 10px 2px; }
 .rodape-nota { color: var(--suave); line-height: 1.65; font-size: .94rem; max-width: 38rem; }
-.rodape-gigante { font-size: clamp(3.4rem, 13.5vw, 8.5rem); font-weight: 900; letter-spacing: -.02em; line-height: .95; white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px var(--gigante-linha); transform: translateY(22%); user-select: none; }
+.rodape-gigante { font-size: clamp(3.4rem, 13.5vw, 8.5rem); font-weight: 900; letter-spacing: -.02em; line-height: .95; white-space: nowrap; background: linear-gradient(to top, #f97316 0%, #ea580c 38%, #7c2d12 68%, #000000 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; -webkit-text-stroke: 1px var(--gigante-linha); transform: translateY(22%); user-select: none; }
 .rodape-final { border-top: 1px solid var(--linha); padding: 18px 0 4px; color: var(--suave); font-size: .92rem; display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: space-between; }
 
 /* Conta e painel, mesmo ambiente escuro */
