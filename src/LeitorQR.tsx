@@ -15,6 +15,18 @@ interface DetetorNativo {
   detect: (fonte: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
 }
 
+// No atalho instalado do iPhone, o iOS pode recusar a camara ao vivo sem
+// pedido nenhum, embora no Safari funcione. Nesse caso a fotografia do QR
+// passa a ser o caminho principal.
+function iosEmAtalho(): boolean {
+  const ua = navigator.userAgent || '';
+  const ios = /iPhone|iPad|iPod/i.test(ua)
+    || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  if (!ios) return false;
+  return window.matchMedia('(display-mode: standalone)').matches
+    || (navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+
 export default function LeitorQR({ onCodigo, onCancelar }: Props) {
   const [estado, setEstado] = useState<Estado>('explicacao');
   const [erro, setErro] = useState('');
@@ -23,6 +35,7 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
   const terminadoRef = useRef(false);
+  const emAtalho = iosEmAtalho();
 
   const parar = () => {
     cancelAnimationFrame(rafRef.current);
@@ -186,6 +199,14 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
     </label>
   );
 
+  const botaoFotoPrincipal = (
+    <label className="botao laranja" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', minHeight: 56 }}>
+      Tirar foto do QR
+      <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }}
+        onChange={(e) => { void lerFoto(e.target.files?.[0]); e.target.value = ''; }} />
+    </label>
+  );
+
   const cancelar = () => {
     terminadoRef.current = true;
     parar();
@@ -194,7 +215,20 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
 
   return (
     <div className="leitor-qr">
-      {estado === 'explicacao' && (
+      {estado === 'explicacao' && (emAtalho ? (
+        <>
+          <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+            No atalho do iPhone, a leitura ao vivo não abre. Tira uma fotografia
+            do QR do cliente e o selo entra da mesma maneira. Também podes
+            escrever o código à mão, aqui em baixo.
+          </p>
+          <div className="acoes">
+            {botaoFotoPrincipal}
+            <button className="botao secundario" type="button" onClick={comecar}>Tentar câmara ao vivo</button>
+            <button className="botao secundario" type="button" onClick={cancelar}>Cancelar</button>
+          </div>
+        </>
+      ) : (
         <>
           <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
             Aponta a câmara ao QR que o cliente mostra. A leitura fica neste aparelho.
@@ -205,7 +239,7 @@ export default function LeitorQR({ onCodigo, onCancelar }: Props) {
             <button className="botao secundario" type="button" onClick={cancelar}>Cancelar</button>
           </div>
         </>
-      )}
+      ))}
       <div className="leitor-video-caixa" style={{ display: estado === 'a-ler' ? undefined : 'none' }}>
         <video ref={videoRef} className="leitor-video" playsInline muted autoPlay aria-label="Câmara a ler o QR do cliente" />
         <div className="leitor-moldura" aria-hidden="true" />
