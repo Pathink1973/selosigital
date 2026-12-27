@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 
 // Video explicativo: quando o ficheiro existir e for aprovado, basta
 // colocar aqui o caminho ou endereco do video. Vazio mostra o estado honesto.
@@ -13,18 +14,22 @@ interface Props {
 
 interface CartaoDemo {
   nome: string;
-  categoria: string;
+  icone: string;
+  etiqueta: string;
+  valor: string;
   premio: string;
   total: number;
   selos: number;
   classe: string;
+  detalhe: 'estrelas' | 'pontos' | 'barra';
 }
 
 const CARTOES_DEMO: CartaoDemo[] = [
-  { nome: 'Café da Praça', categoria: 'Café de bairro', premio: 'Um café grátis', total: 8, selos: 5, classe: 'demo-laranja' },
-  { nome: 'Barbearia do Largo', categoria: 'Barbearia', premio: 'Um corte grátis', total: 10, selos: 7, classe: 'demo-verde' },
-  { nome: 'Padaria Trigo Dourado', categoria: 'Padaria', premio: 'Um pão de mistura grátis', total: 6, selos: 3, classe: 'demo-azul' },
-  { nome: 'Restaurante Maré Alta', categoria: 'Restaurante', premio: 'Uma sobremesa grátis', total: 8, selos: 6, classe: 'demo-rosa' },
+  { nome: 'Padaria Trigo Dourado', icone: '🥐', etiqueta: 'PONTOS', valor: '340', premio: 'Um croissant grátis', total: 5, selos: 3, classe: 'demo-creme', detalhe: 'estrelas' },
+  { nome: 'Café da Praça', icone: '☕', etiqueta: 'SELOS', valor: '6/10', premio: 'Um café grátis', total: 10, selos: 6, classe: 'demo-dourado', detalhe: 'pontos' },
+  { nome: 'Pizzaria Forno Alto', icone: '🍕', etiqueta: 'SELOS', valor: '8/10', premio: 'Uma fatia grátis', total: 10, selos: 8, classe: 'demo-pizza', detalhe: 'pontos' },
+  { nome: 'Gelataria do Largo', icone: '🍨', etiqueta: 'SELOS', valor: '4/8', premio: 'Um gelado grátis', total: 8, selos: 4, classe: 'demo-roxo', detalhe: 'barra' },
+  { nome: 'Barbearia do Largo', icone: '💈', etiqueta: 'CORTES', valor: '3/5', premio: 'Um corte grátis', total: 5, selos: 3, classe: 'demo-frente', detalhe: 'pontos' },
 ];
 
 const BENEFICIOS = [
@@ -67,37 +72,91 @@ const SEGURANCA = [
   'O cliente pode apagar um cartão quando quiser, sem apagar a conta.',
 ];
 
-function CartaoDemoVista({ cartao, expandido }: { cartao: CartaoDemo; expandido: boolean }) {
+function DetalheCartao({ cartao }: { cartao: CartaoDemo }) {
+  if (cartao.detalhe === 'estrelas') {
+    return (
+      <span className="demo-estrelas" aria-hidden="true">
+        {Array.from({ length: 5 }, (_, i) => (
+          <span key={i} className={i < 3 ? 'estrela cheia' : 'estrela'}>★</span>
+        ))}
+      </span>
+    );
+  }
+  if (cartao.detalhe === 'barra') {
+    return (
+      <span className="demo-barra" aria-hidden="true">
+        <span style={{ width: `${(cartao.selos / cartao.total) * 100}%` }} />
+      </span>
+    );
+  }
   return (
-    <div className={`cartao-demo ${cartao.classe} ${expandido ? 'expandido' : ''}`}>
-      <div className="cartao-demo-topo">
-        <div>
-          <strong>{cartao.nome}</strong>
-          <span>{cartao.categoria}</span>
-        </div>
-        <span className="cartao-demo-selo" aria-hidden="true">✓</span>
+    <span className="demo-pontinhos" aria-hidden="true">
+      {Array.from({ length: cartao.total }, (_, i) => (
+        <span key={i} className={i < cartao.selos ? 'pontinho cheio' : 'pontinho'} />
+      ))}
+    </span>
+  );
+}
+
+function CartaoDemoVista({ cartao, expandido, qrDemo }: { cartao: CartaoDemo; expandido: boolean; qrDemo: string }) {
+  if (!expandido) {
+    return (
+      <div className={`cartao-demo ${cartao.classe}`}>
+        <span className="demo-icone" aria-hidden="true">{cartao.icone}</span>
+        <strong className="demo-nome">{cartao.nome}</strong>
+        <span className="demo-valor">
+          <small>{cartao.etiqueta}</small>
+          <b>{cartao.valor}</b>
+          <DetalheCartao cartao={cartao} />
+        </span>
       </div>
-      {expandido && (
-        <>
-          <p className="cartao-demo-premio">{cartao.total} selos valem: {cartao.premio.toLowerCase()}</p>
-          <div className="selos" aria-label={`${cartao.selos} de ${cartao.total} selos`}>
-            {Array.from({ length: cartao.total }, (_, i) => (
-              <div key={i} className={i < cartao.selos ? 'selo cheio' : 'selo'}>{i < cartao.selos ? '✓' : i + 1}</div>
-            ))}
-          </div>
-          <p className="cartao-demo-progresso">
-            {cartao.selos} de {cartao.total} selos. Faltam {cartao.total - cartao.selos} para o prémio.
-          </p>
-        </>
-      )}
+    );
+  }
+  const faltam = cartao.total - cartao.selos;
+  return (
+    <div className={`cartao-demo expandido ${cartao.classe}`}>
+      <div className="demo-frente-topo">
+        <span className="demo-icone grande" aria-hidden="true">{cartao.icone}</span>
+        <strong className="demo-nome">{cartao.nome}</strong>
+        <span className="demo-valor">
+          <small>{cartao.etiqueta}</small>
+          <b>{cartao.valor}</b>
+        </span>
+      </div>
+      <div className="demo-circulos" aria-label={`${cartao.selos} de ${cartao.total} selos`}>
+        {Array.from({ length: cartao.total }, (_, i) => (
+          <span key={i} className={i < cartao.selos ? 'demo-circulo cheio' : 'demo-circulo'}>
+            {i < cartao.selos ? '✓' : ''}
+          </span>
+        ))}
+      </div>
+      <div className="demo-frente-baixo">
+        <span className="demo-coluna">
+          <small>CLIENTE</small>
+          <b>INÊS COSTA</b>
+        </span>
+        <span className="demo-coluna">
+          <small>FALTAM {faltam} PARA</small>
+          <b>{cartao.premio}</b>
+        </span>
+        <span className="demo-qr">
+          {qrDemo && <img src={qrDemo} alt="" width={56} height={56} />}
+        </span>
+      </div>
     </div>
   );
 }
 
 export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar }: Props) {
-  const [demoAtivo, setDemoAtivo] = useState(0);
+  const [demoAtivo, setDemoAtivo] = useState(CARTOES_DEMO.length - 1);
+  const [qrDemo, setQrDemo] = useState('');
+  useEffect(() => {
+    QRCode.toDataURL('SELO-DIGITAL-DEMONSTRACAO', { width: 160, margin: 0, color: { dark: '#111111', light: '#ffffff' } })
+      .then(setQrDemo)
+      .catch(() => setQrDemo(''));
+  }, []);
   const [videoPedido, setVideoPedido] = useState(false);
-  const ordenados = [CARTOES_DEMO[demoAtivo], ...CARTOES_DEMO.filter((_, i) => i !== demoAtivo)];
+  const ordenados = [...CARTOES_DEMO.filter((_, i) => i !== demoAtivo), CARTOES_DEMO[demoAtivo]];
 
   return (
     <main className="landing">
@@ -120,25 +179,52 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
 
         <div className="palco">
           <div className="telemovel-demo" aria-label="Demonstração de cartões de fidelidade no telemóvel">
-            <div className="ilha" aria-hidden="true" />
-            <p className="demo-nota">Demonstração, negócios fictícios</p>
-            <p className="demo-saudacao">Olá, Maria Sousa</p>
-            <div className="pilha-cartoes">
-              {ordenados.map((cartao, posicao) => (
-                <button
-                  key={cartao.nome}
-                  type="button"
-                  className={`pilha-item posicao-${posicao}`}
-                  onClick={() => setDemoAtivo(CARTOES_DEMO.indexOf(cartao))}
-                  aria-label={`Ver cartão de demonstração ${cartao.nome}`}
-                  aria-pressed={posicao === 0}
-                >
-                  <CartaoDemoVista cartao={cartao} expandido={posicao === 0} />
-                </button>
-              ))}
+            <div className="demo-estado" aria-hidden="true">
+              <span className="demo-hora">9:41</span>
+              <span className="ilha" />
+              <span className="demo-sinais">
+                <svg viewBox="0 0 52 14" width="52" height="14" focusable="false">
+                  <rect x="0" y="9" width="3" height="5" rx="1" fill="#fff" />
+                  <rect x="5" y="6" width="3" height="8" rx="1" fill="#fff" />
+                  <rect x="10" y="3" width="3" height="11" rx="1" fill="#fff" />
+                  <rect x="15" y="0" width="3" height="14" rx="1" fill="#fff" opacity=".45" />
+                  <path d="M24 5.5a7 7 0 0 1 9 0M26 8.6a3.6 3.6 0 0 1 5 0" stroke="#fff" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+                  <circle cx="28.5" cy="11.6" r="1.3" fill="#fff" />
+                  <rect x="37" y="2" width="12" height="10" rx="3" fill="none" stroke="#fff" opacity=".55" />
+                  <rect x="38.6" y="3.6" width="7.5" height="6.8" rx="1.6" fill="#fff" />
+                  <rect x="50" y="5" width="2" height="4" rx="1" fill="#fff" opacity=".55" />
+                </svg>
+              </span>
             </div>
-            <p className="demo-dica">Toca num cartão para o veres de perto</p>
+            <div className="demo-carteira" aria-hidden="true">
+              <strong>Carteira</strong>
+              <span className="demo-carteira-botoes">
+                <span>+</span>
+                <span>
+                  <svg viewBox="0 0 24 24" width="17" height="17" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+                </span>
+                <span>•••</span>
+              </span>
+            </div>
+            <div className="pilha-cartoes">
+              {ordenados.map((cartao, posicao) => {
+                const frente = posicao === ordenados.length - 1;
+                return (
+                  <button
+                    key={cartao.nome}
+                    type="button"
+                    className={`pilha-item ${frente ? 'frente' : ''}`}
+                    onClick={() => setDemoAtivo(CARTOES_DEMO.indexOf(cartao))}
+                    aria-label={`Ver cartão de demonstração ${cartao.nome}`}
+                    aria-pressed={frente}
+                  >
+                    <CartaoDemoVista cartao={cartao} expandido={frente} qrDemo={qrDemo} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
+          <p className="demo-nota">Demonstração, negócios fictícios. Toca num cartão para o veres de perto.</p>
         </div>
       </section>
 
