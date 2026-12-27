@@ -879,9 +879,17 @@ export default function App() {
             aria-label={tema === 'escuro' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
             title={tema === 'escuro' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
           >
-            <span aria-hidden="true">{tema === 'escuro' ? '☀' : '☾'}</span>
+            {tema === 'escuro' ? (
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+              </svg>
+            ) : (
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            )}
           </button>
-          <span className="topo-pt">PT</span>
           {instalar && (
             <button className="botao-painel secundario" onClick={() => {
               const evento = instalar as unknown as { prompt: () => void };
