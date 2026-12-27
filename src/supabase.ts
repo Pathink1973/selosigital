@@ -6,7 +6,16 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = 'https://gzjigcxrrulftnkudooo.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wF9XO2Of8w2EDfbKRFcNuw_1V6D7xQV';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    // Sessao guardada no aparelho: recarregar a pagina ou reabrir a app
+    // instalada nao pede entrada outra vez.
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    storageKey: 'selo-digital-auth',
+  },
+});
 
 export interface Business {
   id: string;

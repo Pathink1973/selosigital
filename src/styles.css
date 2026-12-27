@@ -195,6 +195,11 @@ h3 { margin: 0 0 14px; }
 .seletor { display: flex; gap: 6px; background: var(--cartao); border: 1px solid var(--linha); border-radius: 999px; padding: 6px; margin-bottom: 22px; }
 .seletor button { flex: 1; min-height: 48px; border: 0; border-radius: 999px; background: transparent; color: var(--suave); font-weight: 800; }
 .seletor button.ativo { background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro)); color: #fff; }
+.campo-senha { position: relative; display: block; }
+.campo-senha input { padding-right: 104px; }
+.botao-olho { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 44px; padding: 8px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--laranja-texto); font-weight: 700; }
+.conta-esqueci { text-align: center; margin: 14px 0 0; }
+.conta-esqueci button { background: none; border: 0; color: var(--laranja-texto); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; padding: 10px 6px; }
 .conta-alternar { color: var(--suave); text-align: center; margin: 22px 0 0; line-height: 1.6; }
 .conta-alternar button { background: none; border: 0; color: var(--laranja-texto); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; padding: 10px 6px; }
 .painel { background: var(--cartao); border: 1px solid var(--linha); border-radius: 24px; padding: 28px; margin-top: 20px; }

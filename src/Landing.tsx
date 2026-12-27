@@ -51,20 +51,20 @@ const PASSOS = [
 const RECURSOS = [
   { titulo: 'A marca do teu negócio', texto: 'O cartão mostra o nome, a categoria e o prémio que definiste, do teu jeito.' },
   { titulo: 'Cartão no telemóvel, sem Wallet', texto: 'Funciona no navegador e pode ser instalado no ecrã principal, sem Apple Wallet nem Google Wallet.' },
-  { titulo: 'Conta rápida', texto: 'Email e palavra-passe, entrada imediata. Sem formulários longos para o cliente desistir a meio.' },
+  { titulo: 'Conta rápida', texto: 'Email e palavra-passe, entrada imediata no cartão. Sem formulários longos para o cliente desistir a meio.' },
   { titulo: 'Código e QR pessoal', texto: 'Cada cliente tem um código legível e um QR para mostrar na caixa em segundos.' },
-  { titulo: 'Registo de visita simples', texto: 'Escreves o código, somas o selo. Cada soma e cada resgate ficam registados.' },
+  { titulo: 'Registo de visita simples', texto: 'Lês o QR do cliente com a câmara, ou escreves o código, e o selo entra na hora.' },
   { titulo: 'Prémio automático', texto: 'Ao completar os selos, o prémio fica pronto e o cartão recomeça a zero, sem contas manuais.' },
   { titulo: 'Lista de clientes com cartão', texto: 'Vês quem aderiu, quantos selos tem e quem já tem prémio por resgatar.' },
-  { titulo: 'Dados guardados na Europa', texto: 'Contas e selos vivem no Supabase, na Europa, com regras de segurança por utilizador.' },
+  { titulo: 'Os teus clientes, só teus', texto: 'Cada cliente vê apenas os seus cartões. Tu vês apenas quem aderiu ao teu cartão.' },
 ];
 
 const SEGURANCA = [
-  'Dados isolados por negócio, com regras de segurança na base de dados.',
-  'Palavra-passe protegida, nunca visível para o negócio nem para outros clientes.',
-  'Dados guardados no Supabase, na Europa.',
-  'O cliente só vê o seu cartão e os seus selos.',
+  'Cada cliente só vê os seus cartões e os seus selos.',
   'O negócio só vê os clientes que aderiram ao seu cartão.',
+  'A palavra-passe de cada pessoa nunca é visível para ninguém.',
+  'Selos guardados na conta, mesmo que o cliente troque de telemóvel.',
+  'O cliente pode apagar um cartão quando quiser, sem apagar a conta.',
 ];
 
 function CartaoDemoVista({ cartao, expandido }: { cartao: CartaoDemo; expandido: boolean }) {
@@ -236,7 +236,7 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
 
       <section className="seccao-landing" aria-label="Recursos">
         <h2 className="titulo-seccao">Tudo o que o cartão precisa</h2>
-        <p className="texto-seccao">Sem funções inventadas. Isto é o que o Selo Digital já faz hoje.</p>
+        <p className="texto-seccao">Tudo o que precisas para selar visitas, sem complicações para ti nem para o cliente.</p>
         <div className="recursos">
           {RECURSOS.map((recurso) => (
             <article className="recurso" key={recurso.titulo}>
@@ -264,7 +264,7 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
             <h2>Para o negócio</h2>
             <p>
               Cartão com a tua marca, registo de visita pelo código e lista de clientes
-              com selos e prémios. Sem hardware novo, só o telemóvel ou o computador da caixa.
+              com selos e prémios. Sem equipamento novo, só o telemóvel ou o computador da caixa.
             </p>
             <button className="botao-principal" onClick={() => onComecar('negocio')}>
               {utilizador ? rotuloPainel : 'Criar o cartão do negócio'}

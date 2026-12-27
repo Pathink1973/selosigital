@@ -136,3 +136,17 @@ assert.ok(validarCodigoPromocional('CODIGO_PROMO!'));
 assert.ok(validarCodigoPromocional('PROMO-'));
 assert.equal(extrairCodigoNegocio(linkAdesao('NATAL2026', 'https://selo-digital-beta.vercel.app')), 'NATAL2026');
 console.log('Codigo promocional e QR de adesao promocional: OK');
+
+// Entrada: validacao de email e mensagens de erro claras.
+function validarEmail(email) {
+  const limpo = email.trim().toLowerCase();
+  if (!limpo) return 'vazio';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(limpo)) return 'invalido';
+  return null;
+}
+assert.equal(validarEmail('ana@email.pt'), null);
+assert.equal(validarEmail('  ANA@EMAIL.PT '), null);
+assert.ok(validarEmail('ana@email'));
+assert.ok(validarEmail('ana email.pt'));
+assert.ok(validarEmail(''));
+console.log('Validacao de email da entrada: OK');

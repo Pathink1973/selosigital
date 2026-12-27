@@ -113,14 +113,27 @@ export function somarSelo(stamps: number, rewardsReady: number, stampsNeeded: nu
   return { stamps: novos, rewards_ready: rewardsReady, completou: false };
 }
 
+export function validarEmail(email: string): string | null {
+  const limpo = email.trim().toLowerCase();
+  if (!limpo) return 'Escreve o teu email.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(limpo)) {
+    return 'Este email não parece válido. Confirma o endereço, por exemplo ana@email.pt.';
+  }
+  return null;
+}
+
 export function traduzirErro(mensagem: string): string {
   const m = mensagem.toLowerCase();
   if (m.includes('invalid login credentials')) return 'Email ou palavra-passe incorretos. Confirma e tenta outra vez.';
   if (m.includes('email not confirmed')) return 'A conta ainda não foi confirmada. Abre o email de confirmação que te enviamos e depois entra.';
-  if (m.includes('already registered') || m.includes('already exists')) return 'Já existe uma conta com este email. Entra com a tua palavra-passe.';
+  if (m.includes('already registered') || m.includes('already exists')) return 'Já existe uma conta com este email. Entra com a tua palavra-passe, ou recupera a palavra-passe se a esqueceste.';
   if (m.includes('password should be at least')) return 'A palavra-passe é demasiado curta. Usa pelo menos 6 caracteres.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Demasiadas tentativas seguidas. Espera um minuto e tenta outra vez.';
-  if (m.includes('invalid email')) return 'Este email não parece válido. Confirma o endereço.';
+  if (m.includes('invalid email') || m.includes('unable to validate email')) return 'Este email não parece válido. Confirma o endereço, por exemplo ana@email.pt.';
+  if (m.includes('weak password') || m.includes('password is too weak')) return 'A palavra-passe é demasiado fraca. Usa pelo menos 6 caracteres, com letras e números.';
+  if (m.includes('same password') || m.includes('different from the old')) return 'A nova palavra-passe tem de ser diferente da atual.';
+  if (m.includes('email rate limit') || m.includes('over_email_send_rate_limit')) return 'Enviámos emails a mais em pouco tempo. Espera alguns minutos e tenta outra vez.';
+  if (m.includes('otp_expired') || m.includes('token has expired') || m.includes('invalid or has expired')) return 'Este link já não é válido. Pede um novo email de recuperação.';
   if (m.includes('promo_code') || m.includes('codigo do negocio') || m.includes('código do negócio')) return 'Esse código de negócio já está a ser usado. Escolhe outro código.';
   return 'Algo correu mal. Tenta outra vez daqui a pouco.';
 }

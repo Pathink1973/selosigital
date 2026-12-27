@@ -9,7 +9,7 @@ import {
   CardWithCustomer,
   PromoCode,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, type Tema } from './logica';
+import { extrairCodigoCliente, extrairCodigoNegocio, gerarCodigo, linkAdesao, normalizarCodigoNegocio, resolverTema, somarSelo, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -63,7 +63,14 @@ export default function App() {
     }
     try { return window.sessionStorage.getItem('selo-digital-codigo-adesao') || ''; } catch { return ''; }
   });
-  const [vista, setVista] = useState<Vista>(() => (codigoDoLink ? 'conta' : 'inicio'));
+  const [, setRecuperacao] = useState<boolean>(() =>
+    window.location.hash.includes('type=recovery'));
+  const [vista, setVista] = useState<Vista>(() => {
+    const hash = window.location.hash;
+    const params = new URLSearchParams(window.location.search);
+    if (hash.includes('type=recovery') || hash.includes('error=') || params.get('recuperar') === '1') return 'conta';
+    return codigoDoLink ? 'conta' : 'inicio';
+  });
   const [mensagem, setMensagem] = useState<Mensagem | null>(null);
   const [instalar, setInstalar] = useState<Event | null>(null);
   const [aCarregar, setACarregar] = useState(true);
@@ -86,7 +93,14 @@ export default function App() {
   const [codigoParaRemover, setCodigoParaRemover] = useState<string | null>(null);
 
   // Formulario de conta
-  const [modoConta, setModoConta] = useState<'entrar' | 'criar'>('criar');
+  const [modoConta, setModoConta] = useState<'entrar' | 'criar' | 'recuperar' | 'nova-passe'>(() => {
+    if (window.location.hash.includes('type=recovery')) return 'nova-passe';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('recuperar') === '1' || window.location.hash.includes('error=')) return 'recuperar';
+    return 'criar';
+  });
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [novaPalavraPasse, setNovaPalavraPasse] = useState('');
   const [papel, setPapel] = useState<Papel>('cliente');
   const [nome, setNome] = useState('');
   const [categoria, setCategoria] = useState(CATEGORIAS[0]);
@@ -134,7 +148,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (codigoDoLink) {
+    if (window.location.hash.includes('error=')) {
+      dizer('Este link de recuperação já não é válido ou expirou. Pede um novo email abaixo.', 'erro');
+      window.history.replaceState(null, '', window.location.pathname);
+    } else if (window.location.hash.includes('type=recovery')) {
+      dizer('Link confirmado. Escolhe a tua nova palavra-passe.', 'info');
+    } else if (codigoDoLink) {
       dizer(`Código ${codigoDoLink} guardado. Entra ou cria conta de cliente e adere sem escrever o código.`, 'info');
     }
     // So na abertura da pagina.
@@ -142,8 +161,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (utilizador && cliente && vista === 'conta') setVista('painel');
-  }, [utilizador, cliente, vista]);
+    if (utilizador && (cliente || negocio) && vista === 'conta' && modoConta !== 'nova-passe') setVista('painel');
+  }, [utilizador, cliente, negocio, vista, modoConta]);
 
   useEffect(() => {
     const ouvinte = (e: Event) => { e.preventDefault(); setInstalar(e); };
@@ -254,7 +273,12 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => aplicarSessao(data.session?.user ?? null));
-    const { data: sub } = supabase.auth.onAuthStateChange((_evento, sessao) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evento, sessao) => {
+      if (evento === 'PASSWORD_RECOVERY') {
+        setRecuperacao(true);
+        setModoConta('nova-passe');
+        setVista('conta');
+      }
       aplicarSessao(sessao?.user ?? null);
     });
     return () => sub.subscription.unsubscribe();
@@ -279,7 +303,8 @@ export default function App() {
 
   const criarConta = async () => {
     if (nome.trim().length < 2) return dizer(papel === 'cliente' ? 'Escreve o teu nome.' : 'Escreve o nome do negócio.', 'erro');
-    if (!email.includes('@')) return dizer('Escreve um email válido.', 'erro');
+    const erroEmail = validarEmail(email);
+    if (erroEmail) return dizer(erroEmail, 'erro');
     if (palavraPasse.length < 6) return dizer('A palavra-passe precisa de pelo menos 6 caracteres.', 'erro');
     const codigoNormalizado = normalizarCodigoNegocio(codigoNegocio);
     if (papel === 'negocio') {
@@ -299,7 +324,7 @@ export default function App() {
       setOcupado(true);
     }
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password: palavraPasse,
       options: {
         emailRedirectTo: window.location.origin,
@@ -314,7 +339,14 @@ export default function App() {
       },
     });
     setOcupado(false);
-    if (error) return dizer(traduzirErro(error.message), 'erro');
+    if (error) {
+      if (traduzirErro(error.message).startsWith('Já existe')) setModoConta('entrar');
+      return dizer(traduzirErro(error.message), 'erro');
+    }
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      setModoConta('entrar');
+      return dizer('Já existe uma conta com este email. Entra com a tua palavra-passe, ou recupera a palavra-passe se a esqueceste.', 'erro');
+    }
     if (data.session?.user) {
       dizer('Conta criada. Bem-vindo ao Selo Digital.', 'ok');
       setVista('painel');
@@ -325,18 +357,50 @@ export default function App() {
   };
 
   const entrar = async () => {
-    if (!email.includes('@')) return dizer('Escreve um email válido.', 'erro');
+    const erroEmail = validarEmail(email);
+    if (erroEmail) return dizer(erroEmail, 'erro');
     if (!palavraPasse) return dizer('Escreve a tua palavra-passe.', 'erro');
     setOcupado(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: palavraPasse });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: palavraPasse });
     setOcupado(false);
     if (error) return dizer(traduzirErro(error.message), 'erro');
     dizer('Sessão iniciada. Bem-vindo de volta.', 'ok');
     setVista('painel');
   };
 
+  const pedirRecuperacao = async () => {
+    const erroEmail = validarEmail(email);
+    if (erroEmail) return dizer(erroEmail, 'erro');
+    setOcupado(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: `${window.location.origin}/?recuperar=1`,
+    });
+    setOcupado(false);
+    if (error) return dizer(traduzirErro(error.message), 'erro');
+    dizer('Se existir uma conta com este email, enviámos um link para criares uma nova palavra-passe. Vê a caixa de entrada e também o spam.', 'ok');
+  };
+
+  const guardarNovaPalavraPasse = async () => {
+    if (novaPalavraPasse.length < 6) return dizer('A nova palavra-passe precisa de pelo menos 6 caracteres.', 'erro');
+    setOcupado(true);
+    const { error } = await supabase.auth.updateUser({ password: novaPalavraPasse });
+    setOcupado(false);
+    if (error) return dizer(traduzirErro(error.message), 'erro');
+    setNovaPalavraPasse('');
+    setPalavraPasse('');
+    setRecuperacao(false);
+    setModoConta('entrar');
+    window.history.replaceState(null, '', window.location.pathname);
+    dizer('Palavra-passe alterada. Já estás dentro da tua conta.', 'ok');
+    setVista('painel');
+  };
+
   const sair = async () => {
     await supabase.auth.signOut();
+    setPalavraPasse('');
+    setNovaPalavraPasse('');
+    setRecuperacao(false);
+    setModoConta('entrar');
     setVista('inicio');
     dizer('Sessão terminada.', 'info');
   };
@@ -649,21 +713,40 @@ export default function App() {
         />
       )}
 
-      {vista === 'conta' && !utilizador && (
+      {vista === 'conta' && (!utilizador || modoConta === 'nova-passe') && (
         <section className="seccao">
-          <div className="conta-cartao">
-            <h2>{modoConta === 'criar' ? 'Criar conta no Selo Digital' : 'Entrar no Selo Digital'}</h2>
+          <form
+            className="conta-cartao"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ocupado) return;
+              if (modoConta === 'criar') void criarConta();
+              else if (modoConta === 'entrar') void entrar();
+              else if (modoConta === 'recuperar') void pedirRecuperacao();
+              else void guardarNovaPalavraPasse();
+            }}
+          >
+            <h2>
+              {modoConta === 'criar' ? 'Criar conta no Selo Digital'
+                : modoConta === 'recuperar' ? 'Recuperar a palavra-passe'
+                : modoConta === 'nova-passe' ? 'Escolhe a nova palavra-passe'
+                : 'Entrar no Selo Digital'}
+            </h2>
             <p className="conta-sub">
               {modoConta === 'criar'
-                ? 'Cria a conta em segundos e começa a selar visitas ou a juntar selos.'
-                : 'Acede ao teu cartão de selos ou ao painel do teu negócio.'}
+                ? 'Cria a conta em segundos e entras logo no teu cartão ou no painel do negócio.'
+                : modoConta === 'recuperar'
+                  ? 'Escreve o email da tua conta e enviamos um link para criares uma nova palavra-passe.'
+                  : modoConta === 'nova-passe'
+                    ? 'Escreve a nova palavra-passe da tua conta. Depois ficas logo dentro.'
+                    : 'Acede ao teu cartão de selos ou ao painel do teu negócio.'}
             </p>
 
             {modoConta === 'criar' && (
               <>
                 <div className="seletor" aria-label="Tipo de conta">
-                  <button className={papel === 'cliente' ? 'ativo' : ''} onClick={() => setPapel('cliente')}>Sou cliente</button>
-                  <button className={papel === 'negocio' ? 'ativo' : ''} onClick={() => setPapel('negocio')}>Sou o negócio</button>
+                  <button type="button" className={papel === 'cliente' ? 'ativo' : ''} onClick={() => setPapel('cliente')}>Sou cliente</button>
+                  <button type="button" className={papel === 'negocio' ? 'ativo' : ''} onClick={() => setPapel('negocio')}>Sou o negócio</button>
                 </div>
                 <label className="campo"><span>{papel === 'cliente' ? 'O teu nome' : 'Nome do negócio'}</span>
                   <input value={nome} onChange={(e) => setNome(e.target.value)}
@@ -696,28 +779,73 @@ export default function App() {
               </>
             )}
 
-            <label className="campo"><span>Email</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                placeholder="Exemplo: ana@email.pt" autoComplete="email" />
-            </label>
-            <label className="campo"><span>Palavra-passe</span>
-              <input type="password" value={palavraPasse} onChange={(e) => setPalavraPasse(e.target.value)}
-                placeholder="Pelo menos 6 caracteres"
-                autoComplete={modoConta === 'criar' ? 'new-password' : 'current-password'} />
-            </label>
+            {modoConta !== 'nova-passe' && (
+              <label className="campo"><span>Email</span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Exemplo: ana@email.pt" autoComplete="email" inputMode="email" />
+              </label>
+            )}
 
-            <button className={modoConta === 'criar' ? 'botao laranja' : 'botao'} disabled={ocupado} onClick={modoConta === 'criar' ? criarConta : entrar}>
-              {ocupado ? 'Um momento…' : modoConta === 'criar' ? 'Criar conta' : 'Entrar'}
+            {(modoConta === 'criar' || modoConta === 'entrar') && (
+              <label className="campo"><span>Palavra-passe</span>
+                <span className="campo-senha">
+                  <input type={mostrarSenha ? 'text' : 'password'} value={palavraPasse}
+                    onChange={(e) => setPalavraPasse(e.target.value)}
+                    placeholder="Pelo menos 6 caracteres"
+                    autoComplete={modoConta === 'criar' ? 'new-password' : 'current-password'} />
+                  <button type="button" className="botao-olho" onClick={() => setMostrarSenha(!mostrarSenha)}
+                    aria-pressed={mostrarSenha}
+                    aria-label={mostrarSenha ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'}>
+                    {mostrarSenha ? 'Esconder' : 'Mostrar'}
+                  </button>
+                </span>
+              </label>
+            )}
+
+            {modoConta === 'nova-passe' && (
+              <label className="campo"><span>Nova palavra-passe</span>
+                <span className="campo-senha">
+                  <input type={mostrarSenha ? 'text' : 'password'} value={novaPalavraPasse}
+                    onChange={(e) => setNovaPalavraPasse(e.target.value)}
+                    placeholder="Pelo menos 6 caracteres" autoComplete="new-password" />
+                  <button type="button" className="botao-olho" onClick={() => setMostrarSenha(!mostrarSenha)}
+                    aria-pressed={mostrarSenha}
+                    aria-label={mostrarSenha ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'}>
+                    {mostrarSenha ? 'Esconder' : 'Mostrar'}
+                  </button>
+                </span>
+              </label>
+            )}
+
+            <button type="submit" className={modoConta === 'criar' || modoConta === 'nova-passe' ? 'botao laranja' : 'botao'} disabled={ocupado}>
+              {ocupado ? 'Um momento…'
+                : modoConta === 'criar' ? 'Criar conta e entrar'
+                : modoConta === 'recuperar' ? 'Enviar email de recuperação'
+                : modoConta === 'nova-passe' ? 'Guardar nova palavra-passe'
+                : 'Entrar'}
             </button>
 
+            {modoConta === 'entrar' && (
+              <p className="conta-esqueci">
+                <button type="button" onClick={() => setModoConta('recuperar')}>Esqueci a palavra-passe</button>
+              </p>
+            )}
+
             <p className="conta-alternar">
-              {modoConta === 'entrar' ? (
-                <>Ainda não tens conta? <button onClick={() => setModoConta('criar')}>Criar conta</button></>
-              ) : (
-                <>Já tens conta? <button onClick={() => setModoConta('entrar')}>Entrar</button></>
+              {modoConta === 'entrar' && (
+                <>Ainda não tens conta? <button type="button" onClick={() => setModoConta('criar')}>Criar conta</button></>
+              )}
+              {modoConta === 'criar' && (
+                <>Já tens conta? <button type="button" onClick={() => setModoConta('entrar')}>Entrar</button></>
+              )}
+              {modoConta === 'recuperar' && (
+                <>Já te lembraste? <button type="button" onClick={() => setModoConta('entrar')}>Entrar</button></>
+              )}
+              {modoConta === 'nova-passe' && (
+                <button type="button" onClick={() => void sair()}>Cancelar e terminar sessão</button>
               )}
             </p>
-          </div>
+          </form>
         </section>
       )}
 
@@ -943,7 +1071,7 @@ export default function App() {
             )}
             {codigosIndisponiveis ? (
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
-                Os códigos promocionais ainda estão a ser ativados na base de dados.
+                Os códigos promocionais ainda estão a ser ativados. Tenta daqui a pouco.
                 O código principal continua a funcionar normalmente.
               </p>
             ) : (
@@ -1066,11 +1194,9 @@ export default function App() {
           {utilizador && <button onClick={() => setVista('painel')}>{rotuloPainel}</button>}
         </div>
         <p className="rodape-nota">
-          <strong>Contas reais:</strong> os dados vivem no Supabase, na Europa, com regras de
-          segurança por utilizador. O cliente só vê os seus cartões, o negócio só vê os seus
-          clientes. O negócio lê o QR do cliente pela câmara, com leitura local no aparelho,
-          e mostra o seu QR de adesão na montra. O cliente pode apagar um cartão e o negócio pode criar códigos promocionais além do principal. Nesta fase os QR guardam códigos legíveis,
-          a assinatura rotativa contra fraude entra numa fase seguinte.
+          O cliente adere pelo QR da montra, mostra o seu QR em cada visita e vê o prémio
+          a aproximar-se. O negócio soma selos em segundos e recompensa quem volta.
+          Cada pessoa vê apenas os seus cartões, cada negócio apenas os seus clientes.
         </p>
         <div className="rodape-gigante" aria-hidden="true">SELO DIGITAL</div>
         <div className="rodape-final">
