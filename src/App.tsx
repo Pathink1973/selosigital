@@ -12,7 +12,7 @@ import {
   CodigoResgateGerado,
   ResultadoCodigoResgate,
 } from './supabase';
-import { extrairCodigoCliente, extrairCodigoNegocio, formatarCodigoResgate, gerarCodigo, linkAdesao, negocioCorrespondeProcura, normalizarCodigoNegocio, normalizarCodigoResgate, ordenarNegocios, resolverTema, resumirAnalise, resumirDetalheCliente, somarSelo, textoConfirmacaoSelo, textoMediaVisitas, textoTempoRestante, textoUltimaVisita, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
+import { extrairCodigoCartao, extrairCodigoCliente, extrairCodigoNegocio, formatarCodigoResgate, gerarCodigo, linkAdesao, linkCartao, negocioCorrespondeProcura, normalizarCodigoNegocio, normalizarCodigoResgate, ordenarNegocios, resolverTema, resumirAnalise, resumirDetalheCliente, somarSelo, textoConfirmacaoSelo, textoMediaVisitas, textoTempoRestante, textoUltimaVisita, traduzirErro, validarCodigoNegocio, validarCodigoPromocional, validarEmail, type ConfirmacaoSelo, type Tema } from './logica';
 import LeitorQR from './LeitorQR';
 import Landing from './Landing';
 
@@ -46,6 +46,28 @@ function IconeTaca({ className }: { className?: string }) {
       <path d="M7 4h10v6a5 5 0 0 1-10 0V4z" />
       <path d="M7 6H4a1 1 0 0 0-1 1c0 2.2 1.8 4 4 4" />
       <path d="M17 6h3a1 1 0 0 1 1 1c0 2.2-1.8 4-4 4" />
+    </svg>
+  );
+}
+
+function IconeNfc({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M6 8.32a7.43 7.43 0 0 1 0 7.36" />
+      <path d="M9.46 6.21a11.76 11.76 0 0 1 0 11.58" />
+      <path d="M12.91 4.1a15.91 15.91 0 0 1 .01 15.8" />
+      <path d="M16.37 2a20.12 20.12 0 0 1 0 20" />
+    </svg>
+  );
+}
+
+function IconeCopiar({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </svg>
   );
 }
@@ -159,11 +181,21 @@ export default function App() {
   });
   const [, setRecuperacao] = useState<boolean>(() =>
     window.location.hash.includes('type=recovery'));
+  // Link «o meu cartao» do autocolante NFC junto a caixa: ?cartao=CODIGO.
+  // Fica guardado na sessao do separador ate o cliente entrar.
+  const [codigoCartaoLink] = useState<string>(() => {
+    const daUrl = extrairCodigoCartao(window.location.search);
+    if (daUrl) {
+      try { window.sessionStorage.setItem('selo-digital-codigo-cartao', daUrl); } catch { /* sem armazenamento */ }
+      return daUrl;
+    }
+    try { return window.sessionStorage.getItem('selo-digital-codigo-cartao') || ''; } catch { return ''; }
+  });
   const [vista, setVista] = useState<Vista>(() => {
     const hash = window.location.hash;
     const params = new URLSearchParams(window.location.search);
     if (hash.includes('type=recovery') || hash.includes('error=') || params.get('recuperar') === '1') return 'conta';
-    return codigoDoLink ? 'conta' : 'inicio';
+    return codigoDoLink || codigoCartaoLink ? 'conta' : 'inicio';
   });
   const [mensagem, setMensagem] = useState<Mensagem | null>(null);
   const [instalar, setInstalar] = useState<Event | null>(null);
@@ -196,6 +228,8 @@ export default function App() {
   const [resultadoResgate, setResultadoResgate] = useState<ResultadoCodigoResgate | null>(null);
   const [confirmacaoResgate, setConfirmacaoResgate] = useState<string | null>(null);
   const [clienteDetalheId, setClienteDetalheId] = useState<string | null>(null);
+  const [negocioFocado, setNegocioFocado] = useState<Business | null>(null);
+  const [linkCopiado, setLinkCopiado] = useState<string | null>(null);
   const [confirmarApagarCliente, setConfirmarApagarCliente] = useState(false);
 
   // Formulario de conta
@@ -203,6 +237,7 @@ export default function App() {
     if (window.location.hash.includes('type=recovery')) return 'nova-passe';
     const params = new URLSearchParams(window.location.search);
     if (params.get('recuperar') === '1' || window.location.hash.includes('error=')) return 'recuperar';
+    if (extrairCodigoCartao(window.location.search)) return 'entrar';
     return 'criar';
   });
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -265,6 +300,8 @@ export default function App() {
       window.history.replaceState(null, '', window.location.pathname);
     } else if (window.location.hash.includes('type=recovery')) {
       dizer('Link confirmado. Escolhe a tua nova palavra-passe.', 'info');
+    } else if (codigoCartaoLink) {
+      dizer('Entra na tua conta de cliente e o teu cartão aparece logo, com o QR pronto para a caixa.', 'info');
     } else if (codigoDoLink) {
       dizer(`Código ${codigoDoLink} guardado. Entra ou cria conta de cliente e adere sem escrever o código.`, 'info');
     }
@@ -426,6 +463,14 @@ export default function App() {
       .catch(() => setQr(''));
   }, [cliente]);
 
+  const [qrGrande, setQrGrande] = useState('');
+  useEffect(() => {
+    if (!cliente) { setQrGrande(''); return; }
+    QRCode.toDataURL(cliente.code, { width: 560, margin: 1, color: { dark: '#431407', light: '#ffffff' } })
+      .then(setQrGrande)
+      .catch(() => setQrGrande(''));
+  }, [cliente]);
+
   const codigoSelecionadoQR = codigoQR || negocio?.promo_code || '';
 
   useEffect(() => {
@@ -554,6 +599,18 @@ export default function App() {
     await carregarPainel(cliente, null);
   };
 
+  const resolverNegocioPorCodigo = useCallback(async (codigo: string): Promise<Business | null> => {
+    const { data } = await supabase.from('businesses')
+      .select('*').eq('promo_code', codigo).maybeSingle();
+    if (data) return data as Business;
+    const { data: validado } = await supabase.rpc('validar_codigo_adesao', { codigo });
+    const businessId = Array.isArray(validado) && validado[0]?.business_id;
+    if (!businessId) return null;
+    const { data: porPromo } = await supabase.from('businesses')
+      .select('*').eq('id', businessId).maybeSingle();
+    return (porPromo as Business) || null;
+  }, []);
+
   const aderirPorCodigo = async () => {
     if (!cliente) return;
     const codigo = normalizarCodigoNegocio(codigoAdesao);
@@ -577,6 +634,52 @@ export default function App() {
     if (idsComCartao.has(neg.id)) return dizer(`Já tens cartão no ${neg.name}.`, 'info');
     setCodigoAdesao('');
     await aderir(neg);
+  };
+
+  // Links do QR e dos autocolantes NFC, com sessao de cliente:
+  // adesao adere ou mostra o cartao, cartao mostra o QR grande ou oferece aderir.
+  const [linkTratado, setLinkTratado] = useState(false);
+  useEffect(() => {
+    if (linkTratado || aCarregar || !cliente) return;
+    const codigo = codigoCartaoLink || codigoDoLink;
+    if (!codigo) return;
+    setLinkTratado(true);
+    void (async () => {
+      const neg = await resolverNegocioPorCodigo(codigo);
+      if (!neg) {
+        dizer('Não encontrámos um negócio com esse código ativo. Confirma o autocolante ou o QR e tenta outra vez.', 'erro');
+        return;
+      }
+      setNegocioFocado(neg);
+      setVista('painel');
+      const jaTem = meusCartoes.some((c) => c.business_id === neg.id);
+      if (jaTem) {
+        dizer(`O teu cartão do ${neg.name} está aqui. Mostra o QR na caixa.`, 'ok');
+        try {
+          window.sessionStorage.removeItem('selo-digital-codigo-cartao');
+          window.sessionStorage.removeItem('selo-digital-codigo-adesao');
+        } catch { /* sem armazenamento */ }
+        return;
+      }
+      if (codigoCartaoLink) {
+        dizer(`Ainda não tens cartão no ${neg.name}. Adere aqui e o QR fica pronto para a caixa.`, 'info');
+        return;
+      }
+      await aderir(neg);
+      try { window.sessionStorage.removeItem('selo-digital-codigo-cartao'); } catch { /* sem armazenamento */ }
+    })();
+    // meusCartoes lido no momento da resolucao, uma so vez por abertura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkTratado, aCarregar, cliente]);
+
+  const copiarLink = async (link: string, etiqueta: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setLinkCopiado(etiqueta);
+      dizer('Link copiado. Cola-o na app de gravação NFC.', 'ok');
+    } catch {
+      dizer('Não foi possível copiar automaticamente. Toca no link, seleciona e copia à mão.', 'erro');
+    }
   };
 
   const guardarNegocio = async () => {
@@ -1106,6 +1209,45 @@ export default function App() {
         <section className="seccao">
           <p className="saudacao" style={{ color: 'var(--suave)', fontWeight: 600 }}>Olá,</p>
           <h2>{cliente.display_name}</h2>
+          {negocioFocado && (() => {
+            const cartaoFocado = meusCartoes.find((c) => c.business_id === negocioFocado.id);
+            return (
+              <div className="painel cartao-focado">
+                <p className="cartao-focado-etiqueta">
+                  <IconeNfc className="icone-inline" /> {cartaoFocado ? 'O teu cartão neste negócio' : 'Adere ao cartão deste negócio'}
+                </p>
+                <h3>{negocioFocado.name}</h3>
+                {cartaoFocado ? (
+                  <>
+                    <CartaoSelos negocio={negocioFocado} selos={cartaoFocado.stamps} premios={cartaoFocado.rewards_ready} />
+                    <p className="cartao-focado-qr-titulo">Mostra este QR na caixa</p>
+                    {qrGrande
+                      ? <img className="cartao-focado-qr" src={qrGrande} alt={`Código QR de ${cliente.display_name}`} width={320} height={320} />
+                      : <p>A gerar o QR…</p>}
+                    <p className="codigo">{cliente.code}</p>
+                    <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                      O negócio lê este QR e o selo entra na hora.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                      {negocioFocado.stamps_needed} selos valem: {negocioFocado.reward.toLowerCase()}.
+                      Adere agora e o teu QR fica pronto para mostrar na caixa.
+                    </p>
+                    <button className="botao laranja" type="button" disabled={ocupado}
+                      onClick={() => void aderir(negocioFocado)}>
+                      Aderir ao cartão do {negocioFocado.name}
+                    </button>
+                  </>
+                )}
+                <button className="botao secundario pequeno" type="button"
+                  onClick={() => setNegocioFocado(null)}>
+                  Ver todos os meus cartões
+                </button>
+              </div>
+            );
+          })()}
           <div className="grelha">
             <div>
               {meusCartoes.length === 0 && (
@@ -1529,6 +1671,58 @@ export default function App() {
               <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
                 Cria primeiro o código do negócio no cartão acima e guarda. O QR de adesão
                 aparece aqui logo a seguir.
+              </p>
+            )}
+          </div>
+
+          <div className="painel nfc-painel">
+            <h3><IconeNfc className="icone-inline" /> Autocolantes NFC para o balcão</h3>
+            {negocio.promo_code ? (
+              <>
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  Com um autocolante NFC no balcão, o cliente encosta o telemóvel e a app
+                  abre logo no sítio certo, sem câmara e sem escrever códigos. Grava um
+                  autocolante com cada link. Usa sempre o código principal, para os
+                  autocolantes continuarem a funcionar.
+                </p>
+                <div className="nfc-links">
+                  <div className="nfc-link-caixa">
+                    <strong>Autocolante de adesão</strong>
+                    <span>Para a montra e o balcão. Quem encosta adere ao teu cartão.</span>
+                    <span className="nfc-texto-autocolante">«Encosta o telemóvel e junta-te ao clube»</span>
+                    <span className="qr-adesao-link">{linkAdesao(negocio.promo_code, window.location.origin)}</span>
+                    <button className="botao secundario pequeno" type="button"
+                      onClick={() => void copiarLink(linkAdesao(negocio.promo_code || '', window.location.origin), 'adesao')}>
+                      <IconeCopiar className="icone-inline" /> {linkCopiado === 'adesao' ? 'Link copiado' : 'Copiar link de adesão'}
+                    </button>
+                  </div>
+                  <div className="nfc-link-caixa">
+                    <strong>Autocolante do cartão</strong>
+                    <span>Para junto da caixa. Quem encosta vê o cartão dele com o QR grande, pronto para leres.</span>
+                    <span className="nfc-texto-autocolante">«Encosta o telemóvel e mostra o teu cartão»</span>
+                    <span className="qr-adesao-link">{linkCartao(negocio.promo_code, window.location.origin)}</span>
+                    <button className="botao secundario pequeno" type="button"
+                      onClick={() => void copiarLink(linkCartao(negocio.promo_code || '', window.location.origin), 'cartao')}>
+                      <IconeCopiar className="icone-inline" /> {linkCopiado === 'cartao' ? 'Link copiado' : 'Copiar link do cartão'}
+                    </button>
+                  </div>
+                </div>
+                <ol className="nfc-passos">
+                  <li>Instala uma app gratuita de gravação NFC, por exemplo a NFC Tools.</li>
+                  <li>Na app, escolhe Escrever, depois Adicionar um registo, depois URL, e cola o link copiado.</li>
+                  <li>Escolhe Escrever e encosta o autocolante à parte de trás do telemóvel até confirmar.</li>
+                  <li>Testa com outro telemóvel: encosta e confirma que abre a página certa.</li>
+                  <li>Só depois de testar, bloqueia o autocolante na app, para ninguém alterar o link. Bloquear não tem volta atrás.</li>
+                </ol>
+                <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                  O selo continua a ser somado por ti, a ler o QR do cliente. O autocolante
+                  só abre a página certa, por isso ninguém soma selos sozinho.
+                </p>
+              </>
+            ) : (
+              <p style={{ color: 'var(--suave)', lineHeight: 1.55 }}>
+                Cria primeiro o código do negócio no cartão acima e guarda. Os links dos
+                autocolantes NFC aparecem aqui logo a seguir.
               </p>
             )}
           </div>

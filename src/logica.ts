@@ -80,6 +80,30 @@ export function extrairCodigoNegocio(texto: string): string | null {
   return validarCodigoNegocio(codigo) ? null : codigo;
 }
 
+// Link «o meu cartao» para o autocolante NFC junto a caixa. Ao abrir com
+// sessao de cliente, a app mostra o cartao desse negocio com o QR grande.
+// Sem sessao, pede entrada e depois cai no cartao.
+export function linkCartao(codigoNegocio: string, origem: string): string {
+  const codigo = normalizarCodigoNegocio(codigoNegocio);
+  return `${origem.replace(/\/+$/, '')}/?cartao=${encodeURIComponent(codigo)}`;
+}
+
+// Extrai o codigo do negocio de um link «o meu cartao» ou query string.
+export function extrairCodigoCartao(texto: string): string | null {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = '';
+  try {
+    candidato = new URL(bruto).searchParams.get('cartao') || '';
+  } catch {
+    if (bruto.startsWith('?') || bruto.includes('cartao=')) {
+      candidato = new URLSearchParams(bruto.replace(/^\?/, '')).get('cartao') || '';
+    }
+  }
+  const codigo = normalizarCodigoNegocio(candidato);
+  return validarCodigoNegocio(codigo) ? null : codigo;
+}
+
 // Extrai o codigo pessoal do cliente do texto lido num QR. Aceita o codigo
 // simples guardado hoje, um link com parametro cliente e texto com o codigo
 // no meio. Devolve null se nao reconhecer um codigo de cliente.

@@ -315,3 +315,27 @@ assert.equal(detalheMuitos.totalHistorico, 25);
 const detalheUmaVisita = resumirDetalheCliente('a', [eventosDetalhe[0]], agoraTeste);
 assert.equal(detalheUmaVisita.mediaDiasEntreVisitas, null, 'sem media com uma visita');
 console.log('Detalhe do cliente: OK');
+
+// NFC: link «o meu cartao» e extracao, sem confundir com adesao.
+function linkCartao(codigo, origem) {
+  return `${origem.replace(/\/+$/, '')}/?cartao=${encodeURIComponent(normalizarCodigoNegocio(codigo))}`;
+}
+function extrairCodigoCartao(texto) {
+  const bruto = (texto || '').trim();
+  if (!bruto) return null;
+  let candidato = '';
+  try { candidato = new URL(bruto).searchParams.get('cartao') || ''; } catch {
+    if (bruto.startsWith('?') || bruto.includes('cartao=')) {
+      candidato = new URLSearchParams(bruto.replace(/^\?/, '')).get('cartao') || '';
+    }
+  }
+  const codigo = normalizarCodigoNegocio(candidato);
+  return validarCodigoNegocio(codigo) ? null : codigo;
+}
+assert.equal(linkCartao('LABBURGUER-PROMO', 'https://selo-digital-beta.vercel.app'), 'https://selo-digital-beta.vercel.app/?cartao=LABBURGUER-PROMO');
+assert.equal(extrairCodigoCartao(linkCartao('cafe-promo', 'https://exemplo.pt')), 'CAFE-PROMO');
+assert.equal(extrairCodigoCartao('?cartao=cafe-promo'), 'CAFE-PROMO');
+assert.equal(extrairCodigoCartao('https://exemplo.pt/?codigo=CAFE-PROMO'), null, 'adesao nao e cartao');
+assert.equal(extrairCodigoNegocio('https://exemplo.pt/?cartao=CAFE-PROMO'), null, 'cartao nao e adesao');
+assert.equal(extrairCodigoCartao(''), null);
+console.log('Links NFC de adesao e cartao: OK');
