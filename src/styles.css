@@ -146,6 +146,39 @@ img { max-width: 100%; height: auto; }
 .demo-qr { background: #fff; border-radius: 14px; padding: 6px; display: grid; place-items: center; box-shadow: 0 10px 22px rgba(0, 0, 0, .45); }
 .demo-qr img { display: block; width: 56px; height: 56px; }
 .demo-nota { text-align: center; color: var(--suave); font-size: .88rem; font-weight: 600; margin: 20px 0 0; }
+/* Chamadas numeradas a volta do telemovel, como nas capturas */
+.palco-grelha { display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "c02 telemovel c01" "c04 telemovel c03"; align-items: center; column-gap: 34px; row-gap: 54px; max-width: 880px; margin: 0 auto; }
+.palco-grelha .telemovel-demo { grid-area: telemovel; }
+.chamada-01 { grid-area: c01; } .chamada-02 { grid-area: c02; } .chamada-03 { grid-area: c03; } .chamada-04 { grid-area: c04; }
+.chamada { position: relative; text-align: left; max-width: 250px; }
+.chamada.esquerda { text-align: right; justify-self: end; }
+.chamada.direita { justify-self: start; }
+.chamada-numero { color: var(--laranja-texto); font-weight: 900; font-size: .85rem; letter-spacing: .08em; }
+.chamada h2 { font-size: 1.28rem; line-height: 1.2; letter-spacing: -.02em; margin: 6px 0 8px; color: var(--texto-forte); }
+.chamada p { color: var(--suave); line-height: 1.6; margin: 0; font-size: .98rem; }
+.chamada::after { content: ""; position: absolute; top: 34px; width: 30px; height: 1px; background: var(--linha-forte, rgba(249, 115, 22, .55)); }
+.chamada::before { content: ""; position: absolute; top: 30px; width: 9px; height: 9px; border-radius: 50%; background: #ffd9a8; box-shadow: 0 0 14px var(--laranja); z-index: 3; }
+.chamada.esquerda::after { right: -34px; }
+.chamada.esquerda::before { right: -38px; }
+.chamada.direita::after { left: -34px; }
+.chamada.direita::before { left: -38px; }
+.pilha-item { transition: transform .35s ease, opacity .35s ease; cursor: pointer; }
+.pilha-item.frente .cartao-demo { animation: demo-entra .45s ease both; outline: 2px solid rgba(249, 115, 22, .65); outline-offset: 2px; }
+@keyframes demo-entra { from { transform: translateY(20px) scale(.965); opacity: .55; } to { transform: translateY(0) scale(1); opacity: 1; } }
+.demo-creme .demo-coluna small { color: #78716c; }
+.demo-creme .demo-frente-baixo { border-top-color: rgba(41, 37, 36, .2); }
+@media (max-width: 860px) {
+  .palco-grelha { grid-template-columns: 1fr 1fr; grid-template-areas: "telemovel telemovel" "c01 c02" "c03 c04"; column-gap: 22px; row-gap: 30px; }
+  .chamada, .chamada.esquerda { text-align: left; justify-self: stretch; max-width: none; }
+  .chamada::after, .chamada::before { display: none; }
+  .chamada h2 { font-size: 1.08rem; }
+  .chamada p { font-size: .92rem; }
+}
+@media (max-width: 430px) {
+  .palco-grelha { grid-template-columns: 1fr; grid-template-areas: "telemovel" "c01" "c02" "c03" "c04"; row-gap: 24px; }
+  .chamada { padding: 0 6px; }
+}
+
 .selos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0 6px; }
 .selo { aspect-ratio: 1; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, .65); display: grid; place-items: center; font-weight: 800; color: rgba(255, 255, 255, .9); font-size: .95rem; }
 .selo.cheio { background: #fff; border-style: solid; border-color: #fff; color: #9a3412; }

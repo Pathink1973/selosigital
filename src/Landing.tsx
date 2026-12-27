@@ -22,14 +22,22 @@ interface CartaoDemo {
   selos: number;
   classe: string;
   detalhe: 'estrelas' | 'pontos' | 'barra';
+  faltam?: number;
 }
 
 const CARTOES_DEMO: CartaoDemo[] = [
-  { nome: 'Padaria Trigo Dourado', icone: '🥐', etiqueta: 'PONTOS', valor: '340', premio: 'Um croissant grátis', total: 5, selos: 3, classe: 'demo-creme', detalhe: 'estrelas' },
+  { nome: 'Padaria Trigo Dourado', icone: '🥐', etiqueta: 'PONTOS', valor: '340', premio: 'Cesta de pães', total: 10, selos: 10, faltam: 160, classe: 'demo-creme', detalhe: 'estrelas' },
   { nome: 'Café da Praça', icone: '☕', etiqueta: 'SELOS', valor: '6/10', premio: 'Um café grátis', total: 10, selos: 6, classe: 'demo-dourado', detalhe: 'pontos' },
-  { nome: 'Pizzaria Forno Alto', icone: '🍕', etiqueta: 'SELOS', valor: '8/10', premio: 'Uma fatia grátis', total: 10, selos: 8, classe: 'demo-pizza', detalhe: 'pontos' },
+  { nome: 'Pizzaria Forno Alto', icone: '🍕', etiqueta: 'SELOS', valor: '8/10', premio: 'Uma pizza grátis', total: 10, selos: 8, classe: 'demo-pizza', detalhe: 'pontos' },
   { nome: 'Gelataria do Largo', icone: '🍨', etiqueta: 'SELOS', valor: '4/8', premio: 'Um gelado grátis', total: 8, selos: 4, classe: 'demo-roxo', detalhe: 'barra' },
   { nome: 'Barbearia do Largo', icone: '💈', etiqueta: 'CORTES', valor: '3/5', premio: 'Um corte grátis', total: 5, selos: 3, classe: 'demo-frente', detalhe: 'pontos' },
+];
+
+const CHAMADAS = [
+  { numero: '01', lado: 'direita', titulo: 'Clientes que voltam mais', texto: 'O prémio no telemóvel dá ao cliente um motivo para escolher a tua loja outra vez.' },
+  { numero: '02', lado: 'esquerda', titulo: 'Fim do cartão de papel', texto: 'Sem carimbo, sem cartão perdido: os selos ficam guardados na conta do cliente.' },
+  { numero: '03', lado: 'direita', titulo: 'Códigos promocionais para campanhas', texto: 'Cria códigos para a montra, para uma campanha ou para cada canal, sem mexer no código principal.' },
+  { numero: '04', lado: 'esquerda', titulo: 'Conheces os teus clientes', texto: 'No painel vês quem volta, quando foi a última visita e quem anda desaparecido.' },
 ];
 
 const BENEFICIOS = [
@@ -112,7 +120,7 @@ function CartaoDemoVista({ cartao, expandido, qrDemo }: { cartao: CartaoDemo; ex
       </div>
     );
   }
-  const faltam = cartao.total - cartao.selos;
+  const faltam = cartao.faltam ?? cartao.total - cartao.selos;
   return (
     <div className={`cartao-demo expandido ${cartao.classe}`}>
       <div className="demo-frente-topo">
@@ -178,6 +186,14 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
         )}
 
         <div className="palco">
+          <div className="palco-grelha">
+          {CHAMADAS.filter((c) => c.lado === 'esquerda').map((c) => (
+            <aside key={c.numero} className={`chamada esquerda chamada-${c.numero}`}>
+              <span className="chamada-numero">{c.numero}</span>
+              <h2>{c.titulo}</h2>
+              <p>{c.texto}</p>
+            </aside>
+          ))}
           <div className="telemovel-demo" aria-label="Demonstração de cartões de fidelidade no telemóvel">
             <div className="demo-estado" aria-hidden="true">
               <span className="demo-hora">9:41</span>
@@ -224,7 +240,15 @@ export default function Landing({ utilizador, rotuloPainel, onComecar, onEntrar 
               })}
             </div>
           </div>
-          <p className="demo-nota">Demonstração, negócios fictícios. Toca num cartão para o veres de perto.</p>
+          {CHAMADAS.filter((c) => c.lado === 'direita').map((c) => (
+            <aside key={c.numero} className={`chamada direita chamada-${c.numero}`}>
+              <span className="chamada-numero">{c.numero}</span>
+              <h2>{c.titulo}</h2>
+              <p>{c.texto}</p>
+            </aside>
+          ))}
+          </div>
+          <p className="demo-nota">Toca num cartão para ver cada negócio. Demonstração, negócios fictícios.</p>
         </div>
       </section>
 
